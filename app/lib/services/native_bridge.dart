@@ -112,6 +112,23 @@ class NativeBridge {
     return _mapResult(res);
   }
 
+  Future<Map<String, dynamic>> httpRequest({
+    required String method,
+    required String url,
+    Map<String, String> headers = const {},
+    String? body,
+    int timeoutMs = 20000,
+  }) async {
+    final res = await _channel.invokeMethod<Map>('httpRequest', {
+      'method': method,
+      'url': url,
+      'headers': headers,
+      'body': ?body,
+      'timeoutMs': timeoutMs,
+    });
+    return _mapResult(res);
+  }
+
   Map<String, dynamic> _mapResult(Map? raw) {
     if (raw == null) return {'ok': false, 'message': 'No native response.'};
     return raw.map((k, v) => MapEntry(k.toString(), v));

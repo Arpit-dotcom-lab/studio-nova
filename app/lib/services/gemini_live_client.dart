@@ -52,10 +52,14 @@ class GeminiLiveClient {
   Future<void> connect({
     required String apiKey,
     required String assistantName,
+    String? modelId,
   }) async {
     await disconnect();
     _apiKey = apiKey.trim();
     _assistantName = assistantName.trim().isEmpty ? 'Nova' : assistantName.trim();
+    final activeLiveModel = (modelId != null && modelId.trim().isNotEmpty)
+        ? modelId.trim()
+        : _smartRouter.selectedLiveModel;
 
     const baseUrl =
         'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent';
@@ -79,7 +83,7 @@ class GeminiLiveClient {
         },
       );
 
-      final setupPayload = _buildSetupMessage(_assistantName);
+      final setupPayload = _buildSetupMessage(_assistantName, activeLiveModel);
       ws.add(jsonEncode(setupPayload));
       await _setupCompleter!.future.timeout(const Duration(seconds: 10));
       onStateChanged?.call(AssistantState.listening);
@@ -388,10 +392,10 @@ class GeminiLiveClient {
     ws.add(jsonEncode(msg));
   }
 
-  Map<String, dynamic> _buildSetupMessage(String assistantName) {
+  Map<String, dynamic> _buildSetupMessage(String assistantName, String activeLiveModel) {
     return {
       'setup': {
-        'model': 'models/$liveModelId',
+        'model': 'models/$activeLiveModel',
         'generationConfig': {
           'responseModalities': ['AUDIO'],
           'speechConfig': {

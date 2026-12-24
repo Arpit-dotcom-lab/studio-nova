@@ -2,10 +2,14 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-typedef HttpPostFn = Future<SmartHttpResponse> Function(
+import 'native_bridge.dart';
+
+typedef HttpRequestFn = Future<SmartHttpResponse> Function(
+  String method,
   Uri uri,
   Map<String, String> headers,
-  String body,
+  String? body,
+  int timeoutMs,
 );
 
 class SmartHttpResponse {
@@ -34,36 +38,71 @@ class SmartHelperResult {
   final bool networkError;
 }
 
-/// Handles complex coding, analysis, and long writing via a single Gemini text helper call per turn.
+/// Handles API key verification, model discovery, and complex coding/analysis/writing via
+/// a single Gemini text helper call per turn.
 class SmartRouter {
-  SmartRouter({HttpPostFn? httpPost}) : _httpPost = httpPost ?? _defaultHttpPost;
+  SmartRouter({this._httpRequest, this._bridge});
 
   static const String primaryHelperModel = 'gemini-3.8-flash';
   static const String fallbackHelperModel = 'gemini-2.5-flash';
+  static const String primaryLiveModel = 'gemini-4-live';
 
-  final HttpPostFn _httpPost;
+  final NativeBridge? _bridge;
+  final HttpRequestFn? _httpRequest;
+
   bool _helperCalledThisTurn = false;
   bool _searchGroundingAvailable = true;
+  String _selectedHelperModel = primaryHelperModel;
+  String _selectedLiveModel = primaryLiveModel;
 
   bool get helperCalledThisTurn => _helperCalledThisTurn;
   bool get searchGroundingAvailable => _searchGroundingAvailable;
+  String get selectedHelperModel => _selectedHelperModel;
+  String get selectedLiveModel => _selectedLiveModel;
 
   void beginNewTurn() {
     _helperCalledThisTurn = false;
   }
 
-  static Future<SmartHttpResponse> _defaultHttpPost(
+  Future<SmartHttpResponse> _sendHttp(
+    String method,
     Uri uri,
     Map<String, String> headers,
-    String body,
-  ) async {
+    String? body, {
+    int timeoutMs = 20000,
+  }) async {
+    if (_httpRequest != null) {
+      return _httpRequest(method, uri, headers, body, timeoutMs);
+    }
+
+    // On Android, use native HttpURLConnection so OS DNS, IPv4/IPv6 Happy Eyeballs, and VPNs work reliably.
+    if (_bridge != null && Platform.isAndroid) {
+      final res = await _bridge.httpRequest(
+        method: method,
+        url: uri.toString(),
+        headers: headers,
+        body: body,
+        timeoutMs: timeoutMs,
+      );
+      final code = (res['statusCode'] as num?)?.toInt() ?? -1;
+      if (code == -2) {
+        throw TimeoutException('HTTP request timed out');
+      }
+      if (code < 0) {
+        throw SocketException(res['error'] as String? ?? 'Network error');
+      }
+      return SmartHttpResponse(code, res['body'] as String? ?? '');
+    }
+
     final client = HttpClient();
     client.connectionTimeout = const Duration(seconds: 12);
     try {
-      final req = await client.postUrl(uri);
+      final req = method == 'GET' ? await client.getUrl(uri) : await client.postUrl(uri);
       headers.forEach((k, v) => req.headers.set(k, v));
-      req.write(body);
-      final resp = await req.close().timeout(const Duration(seconds: 30));
+      if (body != null && method != 'GET') {
+        req.write(body);
+      }
+      final resp = await req.close().timeout(Duration(milliseconds: timeoutMs));
       final respBody = await utf8.decoder.bind(resp).join();
       return SmartHttpResponse(resp.statusCode, respBody);
     } finally {
@@ -71,14 +110,131 @@ class SmartRouter {
     }
   }
 
-  /// Validates the user's Gemini API key against the free Gemini 3.8 Flash endpoint.
+  /// Validates the user's Gemini API key via GET /v1beta/models (fast, zero LLM quota usage)
+  /// and selects the best available live & text helper models.
   Future<SmartHelperResult> testApiKey(String apiKey) async {
-    return _callModel(
-      apiKey: apiKey,
-      model: primaryHelperModel,
-      prompt: 'Reply with the single word: Ready.',
-      useSearchGrounding: false,
-    );
+    final trimmed = apiKey.trim();
+    final sw = Stopwatch()..start();
+    final uri = Uri.parse('https://generativelanguage.googleapis.com/v1beta/models');
+
+    try {
+      var resp = await _sendHttp(
+        'GET',
+        uri,
+        {'x-goog-api-key': trimmed},
+        null,
+        timeoutMs: 15000,
+      );
+
+      if (resp.statusCode == 401 || resp.statusCode == 403) {
+        final fallbackUri = Uri.parse(
+          'https://generativelanguage.googleapis.com/v1beta/models?key=${Uri.encodeQueryComponent(trimmed)}',
+        );
+        resp = await _sendHttp('GET', fallbackUri, const {}, null, timeoutMs: 15000);
+      }
+
+      sw.stop();
+      if (resp.statusCode == 200) {
+        _discoverBestModels(resp.body);
+        return SmartHelperResult(
+          ok: true,
+          text: 'Verified! Using $_selectedLiveModel & $_selectedHelperModel.',
+          modelUsed: _selectedHelperModel,
+          durationMs: sw.elapsedMilliseconds,
+        );
+      }
+      if (resp.statusCode == 429) {
+        return SmartHelperResult(
+          ok: false,
+          text: 'The free Gemini limit was reached right now. Wait a minute and try again.',
+          modelUsed: _selectedHelperModel,
+          durationMs: sw.elapsedMilliseconds,
+          rateLimited: true,
+        );
+      }
+      if (resp.statusCode == 400 || resp.statusCode == 401 || resp.statusCode == 403) {
+        String detail = '';
+        try {
+          final parsed = jsonDecode(resp.body) as Map<String, dynamic>;
+          detail = ((parsed['error'] as Map<String, dynamic>?)?['message'] as String?) ?? '';
+        } catch (_) {}
+        final hint = detail.isNotEmpty ? ' ($detail)' : '';
+        return SmartHelperResult(
+          ok: false,
+          text:
+              'Key rejected (${resp.statusCode})$hint. If you just created an AQ. key in Google AI Studio, wait 30 seconds and try again.',
+          modelUsed: _selectedHelperModel,
+          durationMs: sw.elapsedMilliseconds,
+        );
+      }
+      return SmartHelperResult(
+        ok: false,
+        text: 'Gemini service returned status ${resp.statusCode}.',
+        modelUsed: _selectedHelperModel,
+        durationMs: sw.elapsedMilliseconds,
+      );
+    } on SocketException {
+      sw.stop();
+      return SmartHelperResult(
+        ok: false,
+        text: 'No internet connection. Please check Wi-Fi or mobile data and try again.',
+        modelUsed: _selectedHelperModel,
+        durationMs: sw.elapsedMilliseconds,
+        networkError: true,
+      );
+    } on TimeoutException {
+      sw.stop();
+      return SmartHelperResult(
+        ok: false,
+        text: 'Connection to Google Gemini timed out. Check your internet or VPN and try again.',
+        modelUsed: _selectedHelperModel,
+        durationMs: sw.elapsedMilliseconds,
+        networkError: true,
+      );
+    } catch (e) {
+      sw.stop();
+      return SmartHelperResult(
+        ok: false,
+        text: 'Connection error (${e.runtimeType}). Check internet and try again.',
+        modelUsed: _selectedHelperModel,
+        durationMs: sw.elapsedMilliseconds,
+        networkError: true,
+      );
+    }
+  }
+
+  void _discoverBestModels(String jsonBody) {
+    try {
+      final decoded = jsonDecode(jsonBody) as Map<String, dynamic>;
+      final models = (decoded['models'] as List<dynamic>? ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .map((m) => (m['name'] as String? ?? '').replaceFirst('models/', ''))
+          .where((name) => name.isNotEmpty)
+          .toSet();
+      if (models.isEmpty) return;
+
+      for (final candidate in const [
+        'gemini-3.8-flash',
+        'gemini-3-flash-preview',
+        'gemini-2.5-flash',
+      ]) {
+        if (models.contains(candidate)) {
+          _selectedHelperModel = candidate;
+          break;
+        }
+      }
+
+      for (final candidate in const [
+        'gemini-4-live',
+        'gemini-live-2.5-flash-native-audio',
+        'gemini-live-1',
+      ]) {
+        if (models.contains(candidate)) {
+          _selectedLiveModel = candidate;
+          break;
+        }
+      }
+    } catch (_) {}
   }
 
   /// Runs at most ONE helper call per user question.
@@ -92,7 +248,7 @@ class SmartRouter {
       return SmartHelperResult(
         ok: false,
         text: 'Only one helper call is allowed per question.',
-        modelUsed: primaryHelperModel,
+        modelUsed: _selectedHelperModel,
         durationMs: 0,
       );
     }
@@ -108,28 +264,29 @@ User request:
 $taskPrompt
 ''';
 
-    // Try Gemini 3.8 Flash first; try Search grounding only if requested & not yet known blocked on free tier.
     final trySearch = needsCurrentInfo && _searchGroundingAvailable;
     var res = await _callModel(
       apiKey: apiKey,
-      model: primaryHelperModel,
+      model: _selectedHelperModel,
       prompt: prompt,
       useSearchGrounding: trySearch,
     );
 
-    // If Search grounding triggered a free-tier restriction/429/400/403, disable grounding cleanly without billing.
     if (!res.ok && trySearch && !res.networkError) {
       _searchGroundingAvailable = false;
       res = await _callModel(
         apiKey: apiKey,
-        model: primaryHelperModel,
+        model: _selectedHelperModel,
         prompt: prompt,
         useSearchGrounding: false,
       );
     }
 
-    // Safe single fallback to another free flash model if 3.8 Flash returns 404/unavailable (never duplicate side effects).
-    if (!res.ok && !res.rateLimited && !res.networkError && res.text.contains('unavailable')) {
+    if (!res.ok &&
+        !res.rateLimited &&
+        !res.networkError &&
+        res.text.contains('unavailable') &&
+        _selectedHelperModel != fallbackHelperModel) {
       res = await _callModel(
         apiKey: apiKey,
         model: fallbackHelperModel,
@@ -170,13 +327,15 @@ $taskPrompt
     };
 
     try {
-      final resp = await _httpPost(
+      final resp = await _sendHttp(
+        'POST',
         uri,
         {
           'Content-Type': 'application/json',
           'x-goog-api-key': apiKey.trim(),
         },
         jsonEncode(payload),
+        timeoutMs: 45000,
       );
       sw.stop();
 

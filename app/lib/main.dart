@@ -20,7 +20,7 @@ class StudioNovaApp extends StatefulWidget {
 
 class _StudioNovaAppState extends State<StudioNovaApp> {
   final NativeBridge _bridge = NativeBridge();
-  final SmartRouter _smartRouter = SmartRouter();
+  late final SmartRouter _smartRouter = SmartRouter(bridge: _bridge);
 
   AppSettings? _settings;
   bool _hasApiKey = false;

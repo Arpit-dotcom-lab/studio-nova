@@ -103,10 +103,33 @@ void main() {
   });
 
   group('SmartRouter', () {
+    test('verifies API key via fast GET /v1beta/models without burning quota', () async {
+      final router = SmartRouter(
+        httpRequest: (method, uri, headers, body, timeoutMs) async {
+          expect(method, equals('GET'));
+          expect(uri.path, equals('/v1beta/models'));
+          expect(headers['x-goog-api-key'], equals('AQ.AB8xyz1234567890ABCDEFGH'));
+          return SmartHttpResponse(
+            200,
+            jsonEncode({
+              'models': [
+                {'name': 'models/gemini-4-live'},
+                {'name': 'models/gemini-3.8-flash'},
+              ]
+            }),
+          );
+        },
+      );
+      final res = await router.testApiKey('AQ.AB8xyz1234567890ABCDEFGH');
+      expect(res.ok, isTrue);
+      expect(router.selectedLiveModel, equals('gemini-4-live'));
+      expect(router.selectedHelperModel, equals('gemini-3.8-flash'));
+    });
+
     test('routes to gemini-3.8-flash and enforces single helper call per turn', () async {
       int httpCount = 0;
       final router = SmartRouter(
-        httpPost: (uri, headers, body) async {
+        httpRequest: (method, uri, headers, body, timeoutMs) async {
           httpCount++;
           expect(uri.toString(), contains('gemini-3.8-flash:generateContent'));
           return SmartHttpResponse(
@@ -158,9 +181,9 @@ void main() {
     test('falls back safely when Search grounding is blocked on free tier', () async {
       int calls = 0;
       final router = SmartRouter(
-        httpPost: (uri, headers, body) async {
+        httpRequest: (method, uri, headers, body, timeoutMs) async {
           calls++;
-          final parsed = jsonDecode(body) as Map<String, dynamic>;
+          final parsed = jsonDecode(body!) as Map<String, dynamic>;
           if (parsed.containsKey('tools')) {
             return SmartHttpResponse(429, '{"error": {"message": "Search grounding requires billing"}}');
           }
@@ -195,7 +218,7 @@ void main() {
 
     test('handles network SocketException gracefully', () async {
       final router = SmartRouter(
-        httpPost: (uri, headers, body) async {
+        httpRequest: (method, uri, headers, body, timeoutMs) async {
           throw const SocketException('Network unreachable');
         },
       );
@@ -233,7 +256,7 @@ void main() {
 
       final bridge = FakeBridge();
       final router = SmartRouter(
-        httpPost: (uri, headers, body) async => SmartHttpResponse(
+        httpRequest: (method, uri, headers, body, timeoutMs) async => SmartHttpResponse(
           200,
           jsonEncode({
             'candidates': [

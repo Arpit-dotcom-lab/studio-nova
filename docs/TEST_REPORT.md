@@ -9,8 +9,8 @@
 |---|---|---|
 | **Local Wake Word (`nova.onnx`)** | 21 macOS synthetic voices (`105` positive + `136` hard-negative WAVs), unseen validation split (`21` pos / `28` neg + 5s noise) | **PASS** — Threshold `0.8`: `95.2%` recall (`20/21`), `3.6%` false positives (`1/28`), ambient noise max `0.0018`, median positive score `0.993`. |
 | **Static Analysis (`flutter analyze`)** | Full Dart analyzer across `lib/` and `test/` | **PASS** — `0` issues found. |
-| **Unit & Widget Tests (`flutter test`)** | `9` automated tests (`SafetyGuard` for `AIza` & `AQ.` keys, `SmartRouter`, `GeminiLiveClient` over local WebSocket server, `OnboardingScreen` 18+ & region gate) | **PASS** — `9/9` tests passed (`0` skipped). |
-| **Signed Release APK (`v1.0.2`)** | `flutter build apk --release` + `apksigner verify --print-certs` + `aapt2 dump badging` | **PASS** — Built `dist/StudioNova-release.apk` (`162.3 MB`), `Nova by Arpit JR`, `minSdk=26`, `targetSdk=36` (Android 16), signed with `studio_nova_release` SHA-256 `2c:3b:ad:6a:2d:21:80:8d:d3:8c:a2:1f:53:ec:bf:e1:0c:ba:50:9f:f1:08:99:96:69:07:0c:98:a6:32:be:40`, APK SHA-256 `064fe4de14ce74058ffd52daf4ef8a4d496bfe54e64bb06a0e6c0f6d509c19f2`. |
+| **Unit & Widget Tests (`flutter test`)** | `10` automated tests (`SafetyGuard` for `AIza` & `AQ.` keys, `SmartRouter` `/v1beta/models` discovery + single-helper + fallback, `GeminiLiveClient` over local WebSocket server, `OnboardingScreen` 18+ & region gate) | **PASS** — `10/10` tests passed (`0` skipped). |
+| **Signed Release APK (`v1.0.3`)** | `flutter build apk --release` + `apksigner verify --print-certs` + `aapt2 dump badging` | **PASS** — Built `dist/StudioNova-release.apk` (`162.2 MB`), `Nova by Arpit JR`, `minSdk=26`, `targetSdk=36` (Android 16), signed with `studio_nova_release` SHA-256 `2c:3b:ad:6a:2d:21:80:8d:d3:8c:a2:1f:53:ec:bf:e1:0c:ba:50:9f:f1:08:99:96:69:07:0c:98:a6:32:be:40`, APK SHA-256 `d24810fce81a6230f5f0f80c40eb7c970eb6a119665709bb0dc7c46fdeec772d`. |
 
 ## 2. Average Response Time
 - **In-app measurement:** Implemented (`LatencyRecord` tracks `firstAudioMs` and `helperMs` for every live turn and displays average latency in **Settings**).

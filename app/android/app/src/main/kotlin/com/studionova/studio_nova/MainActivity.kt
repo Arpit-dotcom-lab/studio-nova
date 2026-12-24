@@ -3,12 +3,21 @@ package com.studionova.studio_nova
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
+import java.io.BufferedReader
+import java.io.InputStreamReader
+import java.net.HttpURLConnection
+import java.net.SocketTimeoutException
+import java.net.URL
+import java.net.UnknownHostException
+import kotlin.concurrent.thread
 
 class MainActivity : FlutterActivity() {
     private val methodChannelName = "com.studionova/native"
@@ -151,6 +160,14 @@ class MainActivity : FlutterActivity() {
                     val query = call.argument<String>("query").orEmpty()
                     result.success(actions.searchFiles(query))
                 }
+                "httpRequest" -> {
+                    val method = call.argument<String>("method") ?: "GET"
+                    val url = call.argument<String>("url").orEmpty()
+                    val headers = call.argument<Map<String, String>>("headers") ?: emptyMap()
+                    val body = call.argument<String>("body")
+                    val timeoutMs = call.argument<Int>("timeoutMs") ?: 20000
+                    performHttpRequest(method, url, headers, body, timeoutMs, result)
+                }
                 else -> result.notImplemented()
             }
         }
@@ -169,6 +186,57 @@ class MainActivity : FlutterActivity() {
             ) == PackageManager.PERMISSION_GRANTED
             pendingPermResult?.success(micGranted)
             pendingPermResult = null
+        }
+    }
+
+    private fun performHttpRequest(
+        method: String,
+        urlStr: String,
+        headers: Map<String, String>,
+        body: String?,
+        timeoutMs: Int,
+        result: MethodChannel.Result
+    ) {
+        val mainHandler = Handler(Looper.getMainLooper())
+        thread(start = true, name = "NovaHttp") {
+            var conn: HttpURLConnection? = null
+            try {
+                conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+                    requestMethod = method
+                    connectTimeout = minOf(timeoutMs, 15000)
+                    readTimeout = timeoutMs
+                    useCaches = false
+                    headers.forEach { (k, v) -> setRequestProperty(k, v) }
+                    if (body != null && method != "GET") {
+                        doOutput = true
+                        outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+                    }
+                }
+                val code = conn.responseCode
+                val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                val respBody = if (stream != null) {
+                    BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).use { it.readText() }
+                } else {
+                    ""
+                }
+                mainHandler.post {
+                    result.success(mapOf("statusCode" to code, "body" to respBody))
+                }
+            } catch (e: SocketTimeoutException) {
+                mainHandler.post {
+                    result.success(mapOf("statusCode" to -2, "error" to "timeout"))
+                }
+            } catch (e: UnknownHostException) {
+                mainHandler.post {
+                    result.success(mapOf("statusCode" to -1, "error" to "network"))
+                }
+            } catch (e: Exception) {
+                mainHandler.post {
+                    result.success(mapOf("statusCode" to -1, "error" to (e.message ?: "network")))
+                }
+            } finally {
+                conn?.disconnect()
+            }
         }
     }
 
