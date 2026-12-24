@@ -127,7 +127,29 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text('Studio Nova Setup (${_step + 1}/4)'),
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text.rich(
+              TextSpan(
+                children: [
+                  const TextSpan(
+                    text: 'Nova',
+                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                  ),
+                  TextSpan(
+                    text: ' by Arpit JR (${_step + 1}/4)',
+                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500),
+                  ),
+                ],
+              ),
+            ),
+            Text(
+              "the director's space",
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
+        ),
       ),
       body: SafeArea(
         child: Padding(
@@ -345,7 +367,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               Expanded(
                 child: FilledButton(
                   onPressed: _keySuccess ? _finishOnboarding : null,
-                  child: const Text('Start Using Studio Nova'),
+                  child: const Text('Start Using Nova'),
                 ),
               ),
             ],
