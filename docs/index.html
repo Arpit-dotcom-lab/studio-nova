@@ -3,378 +3,432 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Welcome to Creative Director Space — Nova by Arpit JR</title>
+  <title>Welcome to Creative Director Space — NOVA by Arpit</title>
   <style>
     :root {
-      --bg: #07090f;
-      --surface: rgba(17, 23, 38, 0.78);
-      --border: rgba(148, 163, 184, 0.16);
-      --text: #f1f5f9;
+      --bg: #05070e;
+      --glass: rgba(255, 255, 255, 0.075);
+      --glass-strong: rgba(255, 255, 255, 0.12);
+      --border: rgba(255, 255, 255, 0.18);
+      --text: #f8fafc;
       --muted: #94a3b8;
       --cyan: #38bdf8;
-      --emerald: #34d399;
-      --amber: #f59e0b;
+      --mint: #34d399;
+      --violet: #a78bfa;
     }
     * { box-sizing: border-box; }
     body {
       margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "Segoe UI", sans-serif;
       color: var(--text);
-      background:
-        radial-gradient(900px 480px at 15% -10%, rgba(56, 189, 248, 0.18), transparent 60%),
-        radial-gradient(760px 420px at 90% 5%, rgba(52, 211, 153, 0.13), transparent 55%),
-        linear-gradient(180deg, #06080d 0%, #0b101d 100%);
+      background: var(--bg);
       min-height: 100vh;
+      overflow-x: hidden;
       line-height: 1.6;
     }
-    .frame {
-      max-width: 860px;
-      margin: 0 auto;
-      padding: 28px 18px 72px;
+    /* Dynamic Apple Liquid Aurora Backdrop */
+    .aurora {
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      overflow: hidden;
+      pointer-events: none;
     }
-    .topbar {
+    .blob {
+      position: absolute;
+      border-radius: 50%;
+      filter: blur(80px);
+      opacity: 0.55;
+      animation: drift 14s ease-in-out infinite alternate;
+    }
+    .b1 { width: 520px; height: 520px; top: -140px; left: -120px; background: radial-gradient(circle, #0ea5e9, transparent 70%); }
+    .b2 { width: 480px; height: 480px; top: 80px; right: -140px; background: radial-gradient(circle, #8b5cf6, transparent 70%); animation-delay: -5s; }
+    .b3 { width: 420px; height: 420px; bottom: -140px; left: 30%; background: radial-gradient(circle, #10b981, transparent 70%); animation-delay: -9s; }
+    @keyframes drift {
+      0% { transform: translate(0px, 0px) scale(1); }
+      100% { transform: translate(40px, 28px) scale(1.12); }
+    }
+
+    .wrap {
+      max-width: 920px;
+      margin: 0 auto;
+      padding: 26px 18px 72px;
+    }
+    .nav-glass {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      font-size: 12px;
-      letter-spacing: 0.12em;
-      text-transform: uppercase;
-      color: var(--muted);
-      padding-bottom: 18px;
-      border-bottom: 1px solid var(--border);
-      margin-bottom: 26px;
+      padding: 12px 18px;
+      border-radius: 999px;
+      background: var(--glass);
+      backdrop-filter: blur(26px) saturate(180%);
+      -webkit-backdrop-filter: blur(26px) saturate(180%);
+      border: 1px solid var(--border);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.22);
+      margin-bottom: 24px;
+      font-size: 13px;
     }
-    .tc-pill {
+    .live-badge {
       display: inline-flex;
       align-items: center;
       gap: 8px;
-      background: rgba(56, 189, 248, 0.1);
-      border: 1px solid rgba(56, 189, 248, 0.25);
-      color: #7dd3fc;
-      padding: 4px 12px;
-      border-radius: 999px;
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 12px;
+      color: #bae6fd;
+      font-weight: 600;
     }
-    .dot {
-      width: 7px;
-      height: 7px;
+    .pulse-dot {
+      width: 8px;
+      height: 8px;
       border-radius: 50%;
-      background: var(--emerald);
-      box-shadow: 0 0 10px var(--emerald);
-      animation: pulse 1.8s infinite;
+      background: var(--mint);
+      box-shadow: 0 0 12px var(--mint);
+      animation: pulse 1.6s infinite;
     }
     @keyframes pulse {
-      0%, 100% { opacity: 1; transform: scale(1); }
-      50% { opacity: 0.45; transform: scale(0.82); }
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(0.78); opacity: 0.45; }
     }
-    .hero {
+
+    /* Liquid Glass Hero */
+    .hero-glass {
       position: relative;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 24px;
-      padding: 36px 28px 32px;
-      backdrop-filter: blur(18px);
-      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+      border-radius: 30px;
+      padding: 38px 30px 32px;
+      background: linear-gradient(145deg, rgba(255,255,255,0.13), rgba(255,255,255,0.04));
+      backdrop-filter: blur(32px) saturate(190%);
+      -webkit-backdrop-filter: blur(32px) saturate(190%);
+      border: 1px solid rgba(255,255,255,0.22);
+      box-shadow:
+        0 30px 80px rgba(0, 0, 0, 0.55),
+        inset 0 1px 0 rgba(255, 255, 255, 0.35);
       overflow: hidden;
     }
-    .hero::after {
-      content: "";
-      position: absolute;
-      inset: 0;
-      pointer-events: none;
-      background: linear-gradient(125deg, rgba(56, 189, 248, 0.08), transparent 45%, rgba(52, 211, 153, 0.06));
-    }
-    .logo-lockup {
-      display: flex;
-      align-items: center;
-      gap: 14px;
-      margin-bottom: 14px;
-    }
-    .mark {
-      width: 52px;
-      height: 52px;
-      border-radius: 14px;
-      background: linear-gradient(135deg, #0ea5e9, #10b981);
+    .hero-grid {
       display: grid;
-      place-items: center;
-      flex-shrink: 0;
-      box-shadow: 0 8px 24px rgba(14, 165, 233, 0.35);
+      grid-template-columns: 1.3fr 0.85fr;
+      gap: 28px;
+      align-items: center;
     }
-    .brand-title {
-      font-size: clamp(26px, 4.6vw, 40px);
-      line-height: 1.12;
+    @media (max-width: 740px) {
+      .hero-grid { grid-template-columns: 1fr; }
+    }
+    .main-logo-title {
+      margin: 0 0 10px;
+      font-size: clamp(28px, 4.8vw, 44px);
+      line-height: 1.08;
       font-weight: 800;
-      letter-spacing: -0.02em;
-      margin: 0;
-      background: linear-gradient(95deg, #ffffff 10%, #bae6fd 55%, #a7f3d0 95%);
+      letter-spacing: -0.025em;
+      background: linear-gradient(100deg, #ffffff 12%, #bae6fd 55%, #a7f3d0 95%);
       -webkit-background-clip: text;
       -webkit-text-fill-color: transparent;
     }
-    .app-sub {
-      margin: 10px 0 4px;
-      font-size: 20px;
-      color: #e2e8f0;
+    .app-name-line {
+      margin: 8px 0 2px;
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
     }
-    .app-sub strong { font-weight: 800; color: #ffffff; }
-    .app-sub span { font-weight: 500; color: #cbd5e1; }
+    .nova-word {
+      font-size: 26px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      color: #ffffff;
+    }
+    .by-arpit {
+      font-size: 13px;
+      font-weight: 500;
+      color: #cbd5e1;
+      letter-spacing: 0.01em;
+    }
     .tagline {
-      margin: 0 0 18px;
+      margin: 0 0 16px;
       font-style: italic;
       color: #7dd3fc;
       font-size: 14px;
-      letter-spacing: 0.04em;
     }
-    .lead {
+    .pitch {
       color: #cbd5e1;
-      max-width: 62ch;
-      margin: 0 0 24px;
       font-size: 15.5px;
+      margin: 0 0 24px;
     }
-    .cta-row {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 14px;
-      position: relative;
-      z-index: 1;
-    }
-    .btn-primary {
+    .cta-btn {
       display: inline-flex;
       align-items: center;
       gap: 10px;
-      background: linear-gradient(135deg, #38bdf8, #34d399);
-      color: #06101c;
-      font-weight: 800;
-      font-size: 15.5px;
-      padding: 14px 24px;
-      border-radius: 14px;
+      padding: 15px 26px;
+      border-radius: 999px;
       text-decoration: none;
-      box-shadow: 0 12px 30px rgba(56, 189, 248, 0.28);
-      transition: transform 0.16s ease, box-shadow 0.16s ease;
+      font-weight: 700;
+      font-size: 15.5px;
+      color: #050811;
+      background: linear-gradient(135deg, #ffffff, #bae6fd 65%, #a7f3d0);
+      box-shadow: 0 14px 36px rgba(56, 189, 248, 0.34), inset 0 1px 0 #ffffff;
+      transition: transform 0.18s ease, box-shadow 0.18s ease;
     }
-    .btn-primary:hover {
-      transform: translateY(-1px);
-      box-shadow: 0 16px 36px rgba(56, 189, 248, 0.38);
+    .cta-btn:hover {
+      transform: translateY(-2px) scale(1.015);
+      box-shadow: 0 18px 44px rgba(56, 189, 248, 0.48);
     }
-    .meta-chips {
+
+    /* Interactive Liquid Glass Mic Showcase */
+    .orb-stage {
       display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      margin-top: 18px;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+      border-radius: 24px;
+      background: rgba(255,255,255,0.05);
+      border: 1px solid rgba(255,255,255,0.16);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.25);
     }
-    .chip {
-      font-size: 12.5px;
-      color: #cbd5e1;
-      background: rgba(255, 255, 255, 0.05);
-      border: 1px solid var(--border);
-      padding: 4px 10px;
-      border-radius: 8px;
+    .liquid-orb {
+      width: 148px;
+      height: 148px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      position: relative;
+      background: radial-gradient(circle at 30% 25%, rgba(255,255,255,0.55), rgba(56,189,248,0.36) 45%, rgba(16,185,129,0.22) 85%);
+      border: 1.5px solid rgba(255,255,255,0.45);
+      box-shadow:
+        0 0 40px rgba(56, 189, 248, 0.4),
+        inset 0 8px 18px rgba(255, 255, 255, 0.35);
+      transition: transform 0.25s ease, box-shadow 0.25s ease;
     }
-    .timeline-bar {
+    .liquid-orb:hover {
+      transform: scale(1.06);
+      box-shadow: 0 0 56px rgba(52, 211, 153, 0.55), inset 0 8px 20px rgba(255,255,255,0.45);
+    }
+    .wave-row {
       display: flex;
       align-items: center;
-      gap: 6px;
-      margin-top: 24px;
-      padding-top: 16px;
-      border-top: 1px solid var(--border);
-      font-size: 12px;
-      color: var(--muted);
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      gap: 5px;
+      height: 28px;
+      margin-top: 16px;
     }
-    .timeline-track {
-      flex: 1;
-      height: 6px;
+    .bar {
+      width: 4px;
       border-radius: 999px;
-      background: rgba(255, 255, 255, 0.07);
-      overflow: hidden;
-      position: relative;
+      background: linear-gradient(180deg, #7dd3fc, #34d399);
+      animation: wave 1.15s ease-in-out infinite;
     }
-    .timeline-fill {
-      width: 68%;
-      height: 100%;
-      border-radius: 999px;
-      background: linear-gradient(90deg, var(--cyan), var(--emerald));
+    .bar:nth-child(2) { animation-delay: 0.12s; }
+    .bar:nth-child(3) { animation-delay: 0.24s; }
+    .bar:nth-child(4) { animation-delay: 0.36s; }
+    .bar:nth-child(5) { animation-delay: 0.48s; }
+    .bar:nth-child(6) { animation-delay: 0.6s; }
+    .bar:nth-child(7) { animation-delay: 0.72s; }
+    @keyframes wave {
+      0%, 100% { height: 7px; opacity: 0.5; }
+      50% { height: 24px; opacity: 1; }
     }
-    .notice {
+
+    .promo-strip {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 12px;
+      margin-top: 20px;
+    }
+    .promo-pill {
+      padding: 14px 16px;
+      border-radius: 18px;
+      background: var(--glass);
+      backdrop-filter: blur(20px);
+      border: 1px solid var(--border);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.16);
+      font-size: 13.5px;
+    }
+    .promo-pill strong { display: block; color: #ffffff; margin-bottom: 2px; }
+    .promo-pill span { color: var(--muted); font-size: 12.5px; }
+
+    .warn-glass {
       margin: 22px 0;
       padding: 16px 20px;
-      border-radius: 16px;
-      background: rgba(245, 158, 11, 0.1);
-      border: 1px solid rgba(245, 158, 11, 0.35);
+      border-radius: 20px;
+      background: rgba(245, 158, 11, 0.12);
+      backdrop-filter: blur(20px);
+      border: 1px solid rgba(245, 158, 11, 0.36);
       color: #fde68a;
       font-size: 14px;
     }
-    .notice strong { color: #fef3c7; }
-    .grid {
+
+    .steps-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
       gap: 16px;
-      margin-top: 20px;
     }
-    .card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 18px;
+    .step-glass {
       padding: 20px;
+      border-radius: 22px;
+      background: var(--glass);
+      backdrop-filter: blur(24px);
+      -webkit-backdrop-filter: blur(24px);
+      border: 1px solid var(--border);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.18);
     }
-    .step-num {
+    .step-tag {
       display: inline-block;
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 12px;
+      font-size: 11.5px;
       font-weight: 700;
-      color: #38bdf8;
-      background: rgba(56, 189, 248, 0.12);
-      border: 1px solid rgba(56, 189, 248, 0.25);
+      letter-spacing: 0.08em;
+      color: #7dd3fc;
+      background: rgba(56,189,248,0.14);
+      border: 1px solid rgba(56,189,248,0.28);
       padding: 3px 10px;
       border-radius: 999px;
       margin-bottom: 10px;
     }
-    .card h2 {
-      margin: 0 0 8px;
-      font-size: 17px;
-      color: #ffffff;
-    }
-    .card p, .card li {
-      color: #cbd5e1;
-      font-size: 14px;
-    }
-    .card ol, .card ul {
-      padding-left: 18px;
-      margin: 8px 0 0;
-    }
+    .step-glass h2 { margin: 0 0 8px; font-size: 17px; color: #ffffff; }
+    .step-glass p, .step-glass li { font-size: 13.8px; color: #cbd5e1; }
+    .step-glass ol, .step-glass ul { padding-left: 18px; margin: 8px 0 0; }
     code {
-      background: rgba(255, 255, 255, 0.08);
+      background: rgba(255,255,255,0.1);
       padding: 2px 6px;
       border-radius: 6px;
-      font-size: 0.88em;
+      font-size: 0.86em;
       color: #bae6fd;
       word-break: break-all;
     }
     .copy-btn {
-      background: rgba(255, 255, 255, 0.08);
-      color: #e2e8f0;
+      margin-top: 8px;
+      background: rgba(255,255,255,0.1);
+      color: #f8fafc;
       border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 6px 10px;
+      border-radius: 999px;
+      padding: 6px 12px;
       font-size: 12px;
       cursor: pointer;
-      margin-top: 8px;
     }
     a { color: #7dd3fc; }
-    .footer {
+    footer {
       margin-top: 32px;
       text-align: center;
-      color: var(--muted);
       font-size: 13px;
+      color: var(--muted);
     }
   </style>
 </head>
 <body>
-  <div class="frame">
-    <div class="topbar">
-      <span>CUT · VOICE · STUDIO</span>
-      <span class="tc-pill"><span class="dot"></span> LIVE BUILD · v1.0.6</span>
-    </div>
+  <div class="aurora" aria-hidden="true">
+    <div class="blob b1"></div>
+    <div class="blob b2"></div>
+    <div class="blob b3"></div>
+  </div>
 
-    <section class="hero">
-      <div class="logo-lockup">
-        <div class="mark" aria-hidden="true">
-          <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
-            <rect x="3" y="10" width="3" height="8" rx="1.5" fill="#06101c"/>
-            <rect x="8.5" y="6" width="3" height="16" rx="1.5" fill="#06101c"/>
-            <rect x="14" y="3" width="3" height="22" rx="1.5" fill="#06101c"/>
-            <rect x="19.5" y="7" width="3" height="14" rx="1.5" fill="#06101c"/>
-            <rect x="25" y="11" width="2" height="6" rx="1" fill="#06101c"/>
-          </svg>
+  <div class="wrap">
+    <nav class="nav-glass">
+      <span class="live-badge"><span class="pulse-dot"></span> NOVA by Arpit &middot; v1.0.7</span>
+      <a href="privacy.html" style="text-decoration:none; font-weight:600;">Privacy Policy</a>
+    </nav>
+
+    <section class="hero-glass">
+      <div class="hero-grid">
+        <div>
+          <h1 class="main-logo-title">Welcome to Creative Director Space</h1>
+          <div class="app-name-line">
+            <span class="nova-word">NOVA</span>
+            <span class="by-arpit">by Arpit</span>
+          </div>
+          <p class="tagline">the director's space</p>
+          <p class="pitch">
+            A liquid-glass Gemini Live voice assistant built for creators and directors. Speaks your language, waits until you finish talking, works offline until you call <em>"Nova"</em>, and launches your apps hands-free.
+          </p>
+          <a class="cta-btn" id="apk-download" href="https://github.com/Arpit-dotcom-lab/studio-nova/releases/latest/download/StudioNova-release.apk">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
+              <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+              <line x1="12" y1="19" x2="12" y2="23"/>
+              <line x1="8" y1="23" x2="16" y2="23"/>
+            </svg>
+            Download your assistant
+          </a>
         </div>
-        <h1 class="brand-title">Welcome to Creative Director Space</h1>
+
+        <div class="orb-stage">
+          <div class="liquid-orb" onclick="document.getElementById('orb-hint').textContent='Listening for \"Nova\"...'" title="Tap to preview">
+            <svg width="46" height="46" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
+              <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+              <line x1="12" y1="19" x2="12" y2="23"/>
+            </svg>
+          </div>
+          <div class="wave-row" aria-hidden="true">
+            <div class="bar"></div><div class="bar"></div><div class="bar"></div>
+            <div class="bar"></div><div class="bar"></div><div class="bar"></div><div class="bar"></div>
+          </div>
+          <p id="orb-hint" style="margin:10px 0 0; font-size:12.5px; color:#cbd5e1;">Always-on Voice Core &middot; Android 8–16</p>
+        </div>
       </div>
 
-      <p class="app-sub"><strong>Nova</strong> <span>by Arpit JR</span></p>
-      <p class="tagline">the director's space</p>
-
-      <p class="lead">
-        A hands-free, low-latency Gemini Live voice assistant built for fast creative workflows.
-        Local offline <em>"Nova"</em> wake word, always-on background listening, barge-in interruption, and phone actions—powered by your own free Gemini API key.
-      </p>
-
-      <div class="cta-row">
-        <a class="btn-primary" id="apk-download" href="https://github.com/Arpit-dotcom-lab/studio-nova/releases/latest/download/StudioNova-release.apk">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-            <polyline points="7 10 12 15 17 10"/>
-            <line x1="12" y1="15" x2="12" y2="3"/>
-          </svg>
-          Download Android APK (v1.0.6)
-        </a>
-        <a href="privacy.html" style="font-weight: 600; text-decoration: none;">Plain-Words Privacy Policy &rarr;</a>
-      </div>
-
-      <div class="meta-chips">
-        <span class="chip">Android 8.0 – 16 (arm64)</span>
-        <span class="chip">58.6 MB Signed APK</span>
-        <span class="chip">100% Local Wake Word</span>
-        <span class="chip">18+ Only · Excludes EEA / CH / UK</span>
-      </div>
-
-      <div class="timeline-bar">
-        <span>00:00:00:00</span>
-        <div class="timeline-track"><div class="timeline-fill"></div></div>
-        <span>24 FPS · READY</span>
+      <div class="promo-strip">
+        <div class="promo-pill">
+          <strong>Offline Wake Word</strong>
+          <span>Zero audio leaves your phone until you say "Nova".</span>
+        </div>
+        <div class="promo-pill">
+          <strong>Natural Turn Timing</strong>
+          <span>Listens patiently until you finish, with instant barge-in.</span>
+        </div>
+        <div class="promo-pill">
+          <strong>Real Phone Control</strong>
+          <span>Open Instagram, WhatsApp, YouTube, notes, or volume safely.</span>
+        </div>
+        <div class="promo-pill">
+          <strong>Your Free Key</strong>
+          <span>Encrypted in Android Keystore. Zero subscription fees.</span>
+        </div>
       </div>
     </section>
 
-    <div class="notice">
-      <strong>Before you install:</strong> Adults <strong>18+</strong> only, and <strong>not</strong> intended for the EEA, Switzerland, or the UK.
-      Each person uses their own free Google Gemini API key. Never share passwords, banking details, or confidential client edits on Google's free tier, as Google may review free-tier inputs.
+    <div class="warn-glass">
+      <strong>Adults 18+ Only &middot; Excludes EEA, Switzerland &amp; UK:</strong> Each person uses their own free Google Gemini API key. Never share passwords, banking info, or confidential client edits on Google's free tier, as Google may review free-tier content.
     </div>
 
-    <div class="grid">
-      <div class="card">
-        <span class="step-num">STEP 01 · DOWNLOAD</span>
-        <h2>Get the Android APK</h2>
-        <p>Tap <strong>Download Android APK (v1.0.6)</strong> above in Chrome. If Chrome shows <em>"File might be harmful"</em>, tap <strong>Download anyway</strong>.</p>
-        <p style="margin-bottom: 4px;">SHA-256 Checksum:</p>
-        <code id="apk-sha256">5b9026991c4aaa259cd6242245a4ed60c4cd763bce27c94911a55b124d8c80e2</code>
-        <br/>
+    <div class="steps-grid">
+      <div class="step-glass">
+        <span class="step-tag">STEP 01 &middot; DOWNLOAD</span>
+        <h2>Download your assistant</h2>
+        <p>Tap <strong>Download your assistant</strong> above in Chrome. If Chrome warns <em>"File might be harmful"</em>, tap <strong>Download anyway</strong>.</p>
+        <p style="margin-bottom:4px;">SHA-256 (v1.0.7):</p>
+        <code id="apk-sha256">8aa2c49ec9754b65e1dddb36c86de37c270ace4c60d027bc5fd4b6d40d8b4bdd</code><br/>
         <button class="copy-btn" onclick="navigator.clipboard.writeText(document.getElementById('apk-sha256').textContent); this.textContent='Copied!';">Copy Checksum</button>
       </div>
 
-      <div class="card">
-        <span class="step-num">STEP 02 · INSTALL</span>
+      <div class="step-glass">
+        <span class="step-tag">STEP 02 &middot; INSTALL</span>
         <h2>Allow &amp; Install</h2>
         <ol>
-          <li>Open the downloaded <code>StudioNova-release.apk</code>.</li>
-          <li>If prompted, tap <strong>Settings</strong> &rarr; enable <strong>Allow from this source</strong> &rarr; go back.</li>
-          <li>If Play Protect / Android asks about an unverified app, tap <strong>More details</strong> &rarr; <strong>Install anyway</strong>.</li>
+          <li>Tap the downloaded <code>StudioNova-release.apk</code>.</li>
+          <li>Allow <strong>Install unknown apps</strong> for Chrome if prompted.</li>
+          <li>If Play Protect asks, tap <strong>More details</strong> &rarr; <strong>Install anyway</strong>.</li>
         </ol>
       </div>
 
-      <div class="card">
-        <span class="step-num">STEP 03 · API KEY</span>
-        <h2>Add Your Free Gemini Key</h2>
+      <div class="step-glass">
+        <span class="step-tag">STEP 03 &middot; GEMINI KEY</span>
+        <h2>Add Your Free Key</h2>
         <ol>
-          <li>Confirm <strong>18+</strong>, region notice, and privacy notice inside Nova.</li>
+          <li>Confirm 18+, region notice, and privacy notice inside NOVA.</li>
           <li>Open <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener">aistudio.google.com/app/apikey</a> with a personal Gmail account.</li>
-          <li>Tap <strong>Create API key</strong> (Free tier — no billing), copy the <code>AQ....</code> or <code>AIza...</code> key, paste into Nova, and tap <strong>Verify &amp; Save Key</strong>.</li>
+          <li>Create a Free-tier key (<code>AQ....</code> or <code>AIza...</code>), paste it in, and tap <strong>Verify &amp; Save Key</strong>.</li>
         </ol>
       </div>
 
-      <div class="card">
-        <span class="step-num">STEP 04 · PERMISSIONS</span>
-        <h2>Enable Mic &amp; Background</h2>
+      <div class="step-glass">
+        <span class="step-tag">STEP 04 &middot; PERMISSIONS</span>
+        <h2>Mic &amp; Background Mode</h2>
         <ul>
           <li><strong>Microphone:</strong> Choose <strong>Allow only while using this app</strong>.</li>
-          <li><strong>Background Listening:</strong> In Nova's Settings (gear icon), tap <strong>Keep Listening After Closing App &rarr; Allow</strong>.</li>
-          <li>Say <strong>"Nova"</strong>, pause cleanly after your question, or say <em>"Open Instagram"</em> / <em>"Open WhatsApp"</em>.</li>
+          <li><strong>Background Listening:</strong> In Settings (sliders icon), tap <strong>Keep Listening After Closing App &rarr; Allow</strong>.</li>
+          <li>Say <strong>"Nova"</strong> anytime — even after closing the window!</li>
         </ul>
       </div>
     </div>
 
-    <div class="footer">
-      <strong>Nova</strong> by Arpit JR &middot; the director's space &middot; <a href="privacy.html">Privacy Policy</a>
-    </div>
+    <footer>
+      <strong style="letter-spacing:0.06em;">NOVA</strong> <span style="font-weight:500;">by Arpit</span> &middot; <em>the director's space</em> &middot; <a href="privacy.html">Plain-Words Privacy Policy</a>
+    </footer>
   </div>
 </body>
 </html>

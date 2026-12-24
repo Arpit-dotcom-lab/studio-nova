@@ -45,7 +45,7 @@ class _StudioNovaAppState extends State<StudioNovaApp> {
   Widget build(BuildContext context) {
     final loaded = _settings;
     return MaterialApp(
-      title: 'Nova by Arpit JR',
+      title: 'NOVA by Arpit',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         colorSchemeSeed: const Color(0xFF38BDF8),

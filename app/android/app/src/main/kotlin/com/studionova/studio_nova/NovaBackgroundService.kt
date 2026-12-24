@@ -797,7 +797,7 @@ Rules:
         )
 
         return Notification.Builder(this, CHANNEL_ID)
-            .setContentTitle("Nova by Arpit JR")
+            .setContentTitle("NOVA by Arpit")
             .setContentText(
                 if (muted) "Muted — microphone paused" else "Listening in background for \"Nova\""
             )

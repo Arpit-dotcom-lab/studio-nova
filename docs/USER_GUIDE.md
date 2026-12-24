@@ -1,4 +1,5 @@
-# Studio Nova — One-Page User Guide
+# **NOVA** by Arpit — One-Page User Guide
+*the director's space*
 
 ## 1. First-Time Setup (2 Minutes)
 1. **Age & Region Check:** Confirm you are **18 or older** and **not** using the app in the EEA, Switzerland, or the UK.

@@ -136,12 +136,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               TextSpan(
                 children: [
                   const TextSpan(
-                    text: 'Nova',
-                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                    text: 'NOVA',
+                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, letterSpacing: 1.0),
                   ),
                   TextSpan(
-                    text: ' by Arpit JR (${_step + 1}/4)',
-                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500),
+                    text: ' by Arpit  (${_step + 1}/4)',
+                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
                   ),
                 ],
               ),
