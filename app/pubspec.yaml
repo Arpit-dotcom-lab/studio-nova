@@ -1,0 +1,25 @@
+name: studio_nova
+description: "Studio Nova - Standalone Gemini Live voice assistant with local wake word."
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  material_ui: ^1.1.0
+  cupertino_icons: ^1.0.8
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/wakeword/melspectrogram.onnx
+    - assets/wakeword/embedding_model.onnx
+    - assets/wakeword/nova.onnx

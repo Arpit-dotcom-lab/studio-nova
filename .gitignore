@@ -1,0 +1,22 @@
+# Secrets & local keys (NEVER commit)
+.keystore-backup/
+*.jks
+*.keystore
+key.properties
+*.env
+.env*
+
+# Local tooling & environments
+.tooling/
+.venv-wakeword/
+wakeword/data/
+
+# Build outputs & large binaries (upload APK to GitHub Releases, not git)
+dist/
+app/build/
+app/.dart_tool/
+app/.flutter-plugins*
+app/android/.gradle/
+app/android/local.properties
+app/android/app/build/
+.DS_Store

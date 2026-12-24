@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Studio Nova — Privacy Policy</title>
+  <style>
+    :root { color-scheme: dark light; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      max-width: 760px;
+      margin: 0 auto;
+      padding: 32px 20px 64px;
+      line-height: 1.65;
+      color: #1f2937;
+      background: #f9fafb;
+    }
+    .card {
+      background: #ffffff;
+      border: 1px solid #e5e7eb;
+      border-radius: 14px;
+      padding: 24px;
+      margin: 20px 0;
+    }
+    .warn {
+      background: #fef3c7;
+      border-color: #f59e0b;
+      color: #78350f;
+    }
+    h1, h2 { color: #111827; }
+    a { color: #2563eb; }
+  </style>
+</head>
+<body>
+  <p><a href="index.html">&larr; Back to Install Guide</a></p>
+  <h1>Studio Nova Privacy Policy (Plain Words)</h1>
+  <p><strong>Last updated:</strong> December 25, 2026 &middot; <strong>Adults 18+ only</strong></p>
+
+  <div class="card warn">
+    <strong>Important Notices:</strong>
+    <ul>
+      <li><strong>Not for EEA, Switzerland, or the UK:</strong> Do not download or use this app if you are located in the European Economic Area, Switzerland, or the United Kingdom.</li>
+      <li><strong>Free-Tier Gemini Warning:</strong> If you use a free Google Gemini API key, Google's terms state that content you send (including voice and text) may be used by Google to improve its products and <strong>reviewed by human reviewers</strong>. <strong>Do not share sensitive, confidential, financial, medical, or personal information.</strong></li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2>1. How Your Voice Is Handled</h2>
+    <p>Studio Nova runs wake-word detection (default: <em>"Nova"</em>) locally on your device. <strong>No audio is sent over the internet before the wake word is heard</strong> or before you tap the Talk button.</p>
+    <p>Once activated, audio is streamed directly from your device to Google's Gemini API using <strong>your own API key</strong>. The Studio Nova developer does not operate a relay server and never receives your audio or API key.</p>
+  </div>
+
+  <div class="card">
+    <h2>2. What Is Stored on Your Device</h2>
+    <ul>
+      <li><strong>Gemini API Key:</strong> Encrypted in Android Keystore (or OS Keychain on desktop/iOS).</li>
+      <li><strong>Settings &amp; Local Logs:</strong> Your wake word preference, 18+ confirmation, and response-time metrics stay strictly on your device.</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2>3. Delete My Data</h2>
+    <p>Open <strong>Settings &rarr; Delete My Data</strong> inside Studio Nova at any time to permanently erase your API key, settings, and local logs from your device.</p>
+  </div>
+
+  <div class="card">
+    <h2>4. Report a Problem</h2>
+    <p>Use <strong>Settings &rarr; Report a Problem</strong> to review a safe diagnostic report (which never includes your API key) before sharing it.</p>
+  </div>
+</body>
+</html>

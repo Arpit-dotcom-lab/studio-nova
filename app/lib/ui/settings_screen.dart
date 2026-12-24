@@ -1,0 +1,273 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
+
+import '../models/app_settings.dart';
+import '../services/native_bridge.dart';
+import '../services/safety_guard.dart';
+import '../services/smart_router.dart';
+import 'privacy_policy_screen.dart';
+
+class SettingsScreen extends StatefulWidget {
+  const SettingsScreen({
+    super.key,
+    required this.bridge,
+    required this.smartRouter,
+    required this.settings,
+    required this.onSettingsChanged,
+    required this.onDataDeleted,
+  });
+
+  final NativeBridge bridge;
+  final SmartRouter smartRouter;
+  final AppSettings settings;
+  final ValueChanged<AppSettings> onSettingsChanged;
+  final VoidCallback onDataDeleted;
+
+  @override
+  State<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends State<SettingsScreen> {
+  late TextEditingController _nameController;
+  final _newKeyController = TextEditingController();
+  late AppSettings _current;
+
+  @override
+  void initState() {
+    super.initState();
+    _current = widget.settings;
+    _nameController = TextEditingController(text: _current.assistantName);
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _newKeyController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save(AppSettings next) async {
+    setState(() => _current = next);
+    await widget.bridge.saveSettingsJson(next.toJsonString());
+    await widget.bridge.setWakeThreshold(next.wakeThreshold);
+    await widget.bridge.setWakeWordEnabled(next.isNovaWakeModelActive);
+    widget.onSettingsChanged(next);
+  }
+
+  Future<void> _updateApiKey() async {
+    final key = _newKeyController.text.trim();
+    final err = SafetyGuard.validateApiKeyFormat(key);
+    if (err != null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err)));
+      return;
+    }
+    final res = await widget.smartRouter.testApiKey(key);
+    if (!mounted) return;
+    if (res.ok) {
+      await widget.bridge.saveApiKey(key);
+      _newKeyController.clear();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Updated Gemini API key securely.')),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(res.text)));
+    }
+  }
+
+  Future<void> _showReportProblemDialog() async {
+    final avg = _current.averageFirstAudioMs.toStringAsFixed(0);
+    final rawReport = '''
+Studio Nova Diagnostic Report
+- Assistant Name: ${_current.assistantName}
+- Local Nova Wake Word Active: ${_current.isNovaWakeModelActive}
+- Average First Audio Latency: $avg ms (${_current.latencyHistory.length} turns)
+- Search Grounding Available: ${widget.smartRouter.searchGroundingAvailable}
+- Notes: Describe what happened here...
+''';
+    final safeReport = SafetyGuard.redactSecrets(rawReport);
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Report a Problem'),
+        content: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('This summary excludes your API key. Copy it and share on GitHub Issues:'),
+              const SizedBox(height: 12),
+              SelectableText(safeReport, style: const TextStyle(fontSize: 12)),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Close'),
+          ),
+          FilledButton(
+            onPressed: () async {
+              await Clipboard.setData(ClipboardData(text: safeReport));
+              if (ctx.mounted) Navigator.of(ctx).pop();
+              if (mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Diagnostic summary copied (API key redacted).')),
+                );
+              }
+            },
+            child: const Text('Copy Report'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _confirmDeleteAllData() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete My Data?'),
+        content: const Text(
+          'This immediately deletes your Gemini API key from Android Keystore, plus all local notes, logs, and settings.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Theme.of(ctx).colorScheme.error),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Delete Everything'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) {
+      await widget.bridge.deleteAllData();
+      if (mounted) {
+        Navigator.of(context).pop();
+        widget.onDataDeleted();
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final avgMs = _current.averageFirstAudioMs;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Settings')),
+      body: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          Text('Assistant Name & Wake Word', style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _nameController,
+                  decoration: const InputDecoration(
+                    labelText: 'Assistant Name (default: Nova)',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              FilledButton(
+                onPressed: () {
+                  final name = _nameController.text.trim();
+                  if (name.isNotEmpty) {
+                    _save(_current.copyWith(assistantName: name));
+                  }
+                },
+                child: const Text('Save'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          SwitchListTile(
+            value: _current.wakeWordEnabled,
+            onChanged: (v) => _save(_current.copyWith(wakeWordEnabled: v)),
+            title: const Text('Hands-free "Nova" Wake Word'),
+            subtitle: Text(
+              _current.assistantName.trim().toLowerCase() == 'nova'
+                  ? 'Running locally via openWakeWord ONNX (zero audio sent online before wake word).'
+                  : 'Offline ONNX wake model is trained on "Nova". Use Tap-to-Talk for custom names.',
+            ),
+          ),
+          ListTile(
+            title: Text('Wake Sensitivity Threshold (${_current.wakeThreshold.toStringAsFixed(2)})'),
+            subtitle: Slider(
+              value: _current.wakeThreshold,
+              min: 0.45,
+              max: 0.95,
+              divisions: 10,
+              onChanged: (v) => _save(_current.copyWith(wakeThreshold: v)),
+            ),
+          ),
+          const Divider(height: 32),
+          Text('Gemini API Key (Android Keystore)', style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 8),
+          TextField(
+            controller: _newKeyController,
+            obscureText: true,
+            decoration: const InputDecoration(
+              labelText: 'Replace Gemini API Key (AIza...)',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton(
+            onPressed: _updateApiKey,
+            child: const Text('Verify & Update Key'),
+          ),
+          const Divider(height: 32),
+          Text(
+            'Response Speed (${_current.latencyHistory.length} turns, avg ${avgMs.toStringAsFixed(0)} ms)',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 8),
+          if (_current.latencyHistory.isEmpty)
+            const Text('No voice turns logged yet.')
+          else
+            ..._current.latencyHistory.reversed.take(6).map(
+                  (r) => ListTile(
+                    dense: true,
+                    leading: Icon(r.routeType == 'smart_helper' ? Icons.psychology : Icons.bolt),
+                    title: Text('${r.firstAudioMs} ms (${r.routeType})'),
+                    subtitle: Text(
+                      r.helperMs != null ? '3.8 Flash helper: ${r.helperMs} ms' : 'Gemini 4 Live direct',
+                    ),
+                  ),
+                ),
+          const Divider(height: 32),
+          ListTile(
+            leading: const Icon(Icons.privacy_tip_outlined),
+            title: const Text('Plain-Words Privacy Policy'),
+            onTap: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const PrivacyPolicyScreen()),
+              );
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.bug_report_outlined),
+            title: const Text('Report a Problem'),
+            onTap: _showReportProblemDialog,
+          ),
+          ListTile(
+            leading: Icon(Icons.delete_forever, color: Theme.of(context).colorScheme.error),
+            title: Text(
+              'Delete My Data',
+              style: TextStyle(color: Theme.of(context).colorScheme.error, fontWeight: FontWeight.w600),
+            ),
+            onTap: _confirmDeleteAllData,
+          ),
+        ],
+      ),
+    );
+  }
+}

@@ -1,0 +1,119 @@
+import 'dart:async';
+import 'package:flutter/services.dart';
+
+class NativeBridge {
+  static const MethodChannel _channel = MethodChannel('com.studionova/native');
+  static const EventChannel _events = EventChannel('com.studionova/audio_events');
+
+  Stream<Map<String, dynamic>>? _eventStream;
+
+  Stream<Map<String, dynamic>> get audioEvents {
+    _eventStream ??= _events.receiveBroadcastStream().map((raw) {
+      if (raw is Map) {
+        return raw.map((k, v) => MapEntry(k.toString(), v));
+      }
+      return <String, dynamic>{};
+    });
+    return _eventStream!;
+  }
+
+  Future<void> saveApiKey(String apiKey) async {
+    await _channel.invokeMethod('saveApiKey', {'apiKey': apiKey});
+  }
+
+  Future<String?> loadApiKey() async {
+    return await _channel.invokeMethod<String>('loadApiKey');
+  }
+
+  Future<void> saveSettingsJson(String json) async {
+    await _channel.invokeMethod('saveSettingsJson', {'json': json});
+  }
+
+  Future<String?> loadSettingsJson() async {
+    return await _channel.invokeMethod<String>('loadSettingsJson');
+  }
+
+  Future<void> deleteAllData() async {
+    await _channel.invokeMethod('deleteAllData');
+  }
+
+  Future<bool> hasMicPermission() async {
+    return (await _channel.invokeMethod<bool>('hasMicPermission')) ?? false;
+  }
+
+  Future<bool> requestPermissions() async {
+    return (await _channel.invokeMethod<bool>('requestPermissions')) ?? false;
+  }
+
+  Future<void> startIdleWakeWord() async {
+    await _channel.invokeMethod('startIdleWakeWord');
+  }
+
+  Future<void> startLiveStreaming() async {
+    await _channel.invokeMethod('startLiveStreaming');
+  }
+
+  Future<void> stopAudio() async {
+    await _channel.invokeMethod('stopAudio');
+  }
+
+  Future<void> setMuted(bool muted) async {
+    await _channel.invokeMethod('setMuted', {'muted': muted});
+  }
+
+  Future<void> setWakeThreshold(double threshold) async {
+    await _channel.invokeMethod('setWakeThreshold', {'threshold': threshold});
+  }
+
+  Future<void> setWakeWordEnabled(bool enabled) async {
+    await _channel.invokeMethod('setWakeWordEnabled', {'enabled': enabled});
+  }
+
+  Future<void> playPcm24k(Uint8List bytes) async {
+    await _channel.invokeMethod('playPcm24k', {'data': bytes});
+  }
+
+  Future<void> flushPlayback() async {
+    await _channel.invokeMethod('flushPlayback');
+  }
+
+  Future<void> speakCue(String text) async {
+    await _channel.invokeMethod('speakCue', {'text': text});
+  }
+
+  Future<Map<String, dynamic>> openWebsite(String url) async {
+    final res = await _channel.invokeMethod<Map>('openWebsite', {'url': url});
+    return _mapResult(res);
+  }
+
+  Future<Map<String, dynamic>> openApp(String name) async {
+    final res = await _channel.invokeMethod<Map>('openApp', {'name': name});
+    return _mapResult(res);
+  }
+
+  Future<Map<String, dynamic>> controlVolume(String action, {int? level}) async {
+    final res = await _channel.invokeMethod<Map>(
+      'controlVolume',
+      {'action': action, 'level': ?level},
+    );
+    return _mapResult(res);
+  }
+
+  Future<Map<String, dynamic>> createNote(String title, String body) async {
+    final res = await _channel.invokeMethod<Map>(
+      'createNote',
+      {'title': title, 'body': body},
+    );
+    return _mapResult(res);
+  }
+
+  Future<Map<String, dynamic>> searchFiles(String query) async {
+    final res = await _channel.invokeMethod<Map>('searchFiles', {'query': query});
+    return _mapResult(res);
+  }
+
+  Map<String, dynamic> _mapResult(Map? raw) {
+    if (raw == null) return {'ok': false, 'message': 'No native response.'};
+    return raw.map((k, v) => MapEntry(k.toString(), v));
+  }
+}

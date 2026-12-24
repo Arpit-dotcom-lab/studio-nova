@@ -1,0 +1,26 @@
+# Studio Nova — Build & Test Report
+
+**Date:** December 25, 2026  
+**Project Folder:** `/Users/arpitkumar/.gemini/antigravity/scratch/nova`
+
+## 1. Automated Verification Summary
+
+| Component | Test / Check | Observed Result |
+|---|---|---|
+| **Local Wake Word (`nova.onnx`)** | 21 macOS synthetic voices (`105` positive + `136` hard-negative WAVs), unseen validation split (`21` pos / `28` neg + 5s noise) | **PASS** — Threshold `0.8`: `95.2%` recall (`20/21`), `3.6%` false positives (`1/28`), ambient noise max `0.0018`, median positive score `0.993`. |
+| **Static Analysis (`flutter analyze`)** | Full Dart analyzer across `lib/` and `test/` | **PASS** — `0` issues found. |
+| **Unit & Widget Tests (`flutter test`)** | `9` automated tests (`SafetyGuard`, `SmartRouter`, `GeminiLiveClient` over local WebSocket server, `OnboardingScreen` 18+ & region gate) | **PASS** — `9/9` tests passed (`0` skipped). |
+| **Signed Release APK** | `flutter build apk --release` + `apksigner verify --print-certs` + `aapt2 dump badging` | **PASS** — Built `dist/StudioNova-release.apk` (`155 MB`), `minSdk=26`, `targetSdk=36` (Android 16), signed with `studio_nova_release` SHA-256 `2c:3b:ad:6a:2d:21:80:8d:d3:8c:a2:1f:53:ec:bf:e1:0c:ba:50:9f:f1:08:99:96:69:07:0c:98:a6:32:be:40`. |
+
+## 2. Average Response Time
+- **In-app measurement:** Implemented (`LatencyRecord` tracks `firstAudioMs` and `helperMs` for every live turn and displays average latency in **Settings**).
+- **Live Gemini API / Real-Phone Average:** *Pending user spoken test* — requires installing `StudioNova-release.apk` on a real Android phone with your own Gemini API key (per Rule 5 & Part 4, no API key is bundled in code).
+
+## 3. Mac, Windows & iPhone Readiness
+- **Prepared:** Shared Dart core (`lib/`), privacy policy, onboarding, and `Info.plist` microphone descriptions (`ios/Runner/Info.plist`, `macos/Runner/Info.plist`) with no Siri Shortcut integration.
+- **Not yet compiled on this Mac:** Full `Xcode.app` is not installed on this Mac (only CommandLineTools), and Windows `.msix` requires building on Windows. See `docs/PLATFORM_BUILD_GUIDE.md`.
+
+## 4. Signing Key Backup Location (Keep Private!)
+- **Keystore file:** `/Users/arpitkumar/.gemini/antigravity/scratch/nova/.keystore-backup/studio-nova-release.jks`
+- **Password storage:** macOS Keychain (`service="com.studionova.keystore"`, `account="studio_nova_release"`) and gitignored `app/android/key.properties`.
+- Never upload `.keystore-backup/` or `key.properties` to GitHub. Keep a safe offline backup of `.keystore-backup/studio-nova-release.jks` so future APK updates install cleanly over older versions.

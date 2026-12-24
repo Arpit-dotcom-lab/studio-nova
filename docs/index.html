@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Install Studio Nova for Android</title>
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      max-width: 780px;
+      margin: 0 auto;
+      padding: 32px 20px 64px;
+      line-height: 1.65;
+      color: #111827;
+      background: #f8fafc;
+    }
+    .hero {
+      background: linear-gradient(135deg, #0f172a, #1e293b);
+      color: #f8fafc;
+      border-radius: 18px;
+      padding: 28px;
+      margin-bottom: 24px;
+    }
+    .btn {
+      display: inline-block;
+      background: #38bdf8;
+      color: #0f172a;
+      font-weight: 700;
+      padding: 12px 20px;
+      border-radius: 10px;
+      text-decoration: none;
+      margin-top: 12px;
+    }
+    .step {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 14px;
+      padding: 20px 22px;
+      margin: 16px 0;
+    }
+    .badge {
+      display: inline-block;
+      background: #e0f2fe;
+      color: #0369a1;
+      font-weight: 700;
+      font-size: 13px;
+      padding: 2px 10px;
+      border-radius: 999px;
+      margin-bottom: 6px;
+    }
+    .warn {
+      background: #fef3c7;
+      border: 1px solid #f59e0b;
+      color: #78350f;
+      border-radius: 12px;
+      padding: 16px 20px;
+      margin: 18px 0;
+    }
+    code {
+      background: #f1f5f9;
+      padding: 2px 6px;
+      border-radius: 6px;
+      font-size: 0.92em;
+    }
+  </style>
+</head>
+<body>
+  <div class="hero">
+    <h1>Studio Nova — Android Install Guide</h1>
+    <p>A fast, hands-free Gemini Live voice assistant with an offline wake word (<em>"Nova"</em>). Runs directly on your Android phone with your own free Gemini API key.</p>
+    <a class="btn" id="apk-download" href="https://github.com/Arpit-dotcom-lab/studio-nova/releases/latest/download/StudioNova-release.apk">Download Android APK</a>
+    <p style="font-size: 0.9em; opacity: 0.85; margin-top: 12px;">
+      Adults 18+ only &middot; Not available in the EEA, Switzerland, or UK &middot; <a href="privacy.html" style="color: #7dd3fc;">Plain-Words Privacy Policy</a>
+    </p>
+  </div>
+
+  <div class="warn">
+    <strong>Before you start:</strong>
+    <ul>
+      <li>This app is for <strong>adults 18+</strong> and is <strong>not</strong> intended for the EEA, Switzerland, or UK.</li>
+      <li>Each person uses their own free Google Gemini API key. Never share sensitive personal or confidential work data on the Gemini free tier, because Google may review free-tier content.</li>
+    </ul>
+  </div>
+
+  <div class="step">
+    <span class="badge">Step 1</span>
+    <h2>Download the APK on your Android phone</h2>
+    <p>Tap <strong>Download Android APK</strong> above using Chrome on your Android phone. When Chrome asks <em>"File might be harmful"</em> (standard for direct APKs), tap <strong>Download anyway</strong>.</p>
+    <p>Optional SHA-256 checksum: <code id="apk-sha256">fbb72899605bcb9d9d5f0319f7efbb13b395c255a299afe3a0bd02d5318497f2</code></p>
+  </div>
+
+  <div class="step">
+    <span class="badge">Step 2</span>
+    <h2>Allow installation &amp; install</h2>
+    <ol>
+      <li>Tap the downloaded <code>StudioNova-release.apk</code> file.</li>
+      <li>If Android asks to allow installing from your browser, tap <strong>Settings</strong> &rarr; turn on <strong>Allow from this source</strong> &rarr; go back.</li>
+      <li>If Google Play Protect or Android shows an unverified-developer prompt, tap <strong>More details</strong> &rarr; <strong>Install anyway</strong> (or follow Android's advanced install prompt).</li>
+      <li>Tap <strong>Install</strong> and then <strong>Open</strong>.</li>
+    </ol>
+  </div>
+
+  <div class="step">
+    <span class="badge">Step 3</span>
+    <h2>Get &amp; paste your free Gemini API key</h2>
+    <ol>
+      <li>Inside Studio Nova, confirm you are <strong>18 or older</strong> and read the plain-words privacy notice.</li>
+      <li>On your phone or computer, open <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio (aistudio.google.com/apikey)</a> and sign in with your Google account.</li>
+      <li>Tap <strong>Create API key</strong> (keep it on the <strong>Free tier</strong> — do <em>not</em> add billing).</li>
+      <li>Copy the key and paste it into Studio Nova's guided key screen. It is encrypted on your phone and never shared.</li>
+    </ol>
+  </div>
+
+  <div class="step">
+    <span class="badge">Step 4</span>
+    <h2>Grant permissions &amp; start talking</h2>
+    <ul>
+      <li><strong>Microphone:</strong> Tap <strong>While using the app</strong> when asked — required for local wake-word listening and voice replies.</li>
+      <li><strong>Notifications (optional):</strong> Allow if you want the background listening indicator visible.</li>
+    </ul>
+    <p>Say <strong>"Nova"</strong> (or tap the orb) and ask a question! You can interrupt mid-sentence anytime.</p>
+  </div>
+</body>
+</html>
