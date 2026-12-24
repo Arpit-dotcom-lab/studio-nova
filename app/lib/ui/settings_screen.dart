@@ -31,12 +31,41 @@ class _SettingsScreenState extends State<SettingsScreen> {
   late TextEditingController _nameController;
   final _newKeyController = TextEditingController();
   late AppSettings _current;
+  bool _overlayAllowed = false;
+  String _appVersion = '1.0.8';
+  bool _checkingUpdate = false;
+  UpdateCheckResult? _updateResult;
 
   @override
   void initState() {
     super.initState();
     _current = widget.settings;
     _nameController = TextEditingController(text: _current.assistantName);
+    _refreshSystemStatus();
+  }
+
+  Future<void> _refreshSystemStatus() async {
+    final overlay = await widget.bridge.canDrawOverlays();
+    final version = await widget.bridge.getAppVersion();
+    if (!mounted) return;
+    setState(() {
+      _overlayAllowed = overlay;
+      _appVersion = version;
+    });
+  }
+
+  Future<void> _checkForUpdates() async {
+    if (_checkingUpdate) return;
+    setState(() => _checkingUpdate = true);
+    final result = await widget.smartRouter.checkForUpdate(_appVersion);
+    if (!mounted) return;
+    setState(() {
+      _checkingUpdate = false;
+      _updateResult = result;
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(result.message)),
+    );
   }
 
   @override
@@ -215,14 +244,58 @@ Studio Nova Diagnostic Report
             ),
           ),
           ListTile(
+            leading: Icon(
+              _overlayAllowed ? Icons.layers_outlined : Icons.layers_clear_outlined,
+              color: _overlayAllowed ? const Color(0xFF9CD4B8) : const Color(0xFFE8B478),
+            ),
+            title: const Text('Seamless App Switching (Display Over Apps)'),
+            subtitle: Text(
+              _overlayAllowed
+                  ? 'Enabled — NOVA can switch across WhatsApp, Instagram, Snapchat, and more without pause.'
+                  : 'Required on Android 10+ so 2nd/3rd background app-open commands open immediately.',
+            ),
+            trailing: OutlinedButton(
+              onPressed: () async {
+                await widget.bridge.requestOverlayPermission();
+                await Future<void>.delayed(const Duration(milliseconds: 500));
+                await _refreshSystemStatus();
+              },
+              child: Text(_overlayAllowed ? 'Active' : 'Enable'),
+            ),
+          ),
+          ListTile(
             leading: const Icon(Icons.battery_saver_outlined),
             title: const Text('Keep Listening After Closing App'),
-            subtitle: const Text('Allow background battery usage so Nova stays awake when closed.'),
+            subtitle: const Text('Allow background battery usage so NOVA stays awake when closed.'),
             trailing: OutlinedButton(
               onPressed: () => widget.bridge.requestIgnoreBatteryOptimizations(),
               child: const Text('Allow'),
             ),
           ),
+          const Divider(height: 32),
+          Text('Updates & Version', style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 8),
+          ListTile(
+            leading: const Icon(Icons.system_update_outlined),
+            title: Text('NOVA by Arpit · v$_appVersion'),
+            subtitle: Text(
+              _updateResult?.message ??
+                  'Signed with your permanent release key — future APKs install right over this app.',
+            ),
+            trailing: FilledButton.tonal(
+              onPressed: _checkingUpdate ? null : _checkForUpdates,
+              child: Text(_checkingUpdate ? 'Checking…' : 'Check'),
+            ),
+          ),
+          if (_updateResult?.updateAvailable == true)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: FilledButton.icon(
+                onPressed: () => widget.bridge.openWebsite(_updateResult!.downloadUrl),
+                icon: const Icon(Icons.download_outlined),
+                label: Text('Download v${_updateResult!.latestVersion} APK'),
+              ),
+            ),
           ListTile(
             leading: const Icon(Icons.stop_circle_outlined),
             title: const Text('Stop Background Service'),

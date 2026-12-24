@@ -40,6 +40,9 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
   String? _lastError;
   final ValueNotifier<double> _micLevel = ValueNotifier<double>(0.0);
   PendingConfirmation? _pendingConfirm;
+  PickedAttachment? _attachment;
+  String? _attachmentSummary;
+  bool _pickingAttachment = false;
   StreamSubscription<Map<String, dynamic>>? _audioSub;
   final TextEditingController _textController = TextEditingController();
   bool _sendingText = false;
@@ -55,7 +58,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     _settings = widget.settings;
     _ambientController = AnimationController(
       vsync: this,
-      duration: const Duration(seconds: 6),
+      duration: const Duration(seconds: 9),
     )..repeat();
     _audioSub = widget.bridge.audioEvents.listen(_onNativeAudioEvent);
     _initAudioMode();
@@ -73,10 +76,12 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     await widget.bridge.setWakeWordEnabled(_settings.isNovaWakeModelActive);
     await widget.bridge.setMuted(_settings.muted);
     if (_settings.muted) {
-      setState(() {
-        _state = AssistantState.muted;
-        _statusLine = 'Muted (microphone paused)';
-      });
+      if (mounted) {
+        setState(() {
+          _state = AssistantState.muted;
+          _statusLine = 'Muted (microphone paused)';
+        });
+      }
       return;
     }
     if (_settings.isNovaWakeModelActive) {
@@ -111,7 +116,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
             AssistantState.thinking => 'Thinking...',
             AssistantState.speaking => 'Speaking...',
             AssistantState.muted => 'Muted (microphone paused)',
-            AssistantState.error => 'Tap the glass orb to retry',
+            AssistantState.error => 'Tap the glass lens to retry',
           };
         });
       case 'transcript':
@@ -180,11 +185,209 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     );
   }
 
+  Future<void> _openAttachmentSheet() async {
+    if (_pickingAttachment || _sendingText) return;
+    final selectedKind = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(14, 0, 14, 18),
+        child: _GlassPanel(
+          radius: 26,
+          padding: const EdgeInsets.fromLTRB(18, 14, 18, 18),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.24),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              const Text(
+                'Attach to Analyze',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                  color: Color(0xFFF3F6FC),
+                ),
+              ),
+              const SizedBox(height: 4),
+              const Text(
+                'Photos are automatically compressed & stripped of EXIF before upload.',
+                style: TextStyle(fontSize: 12, color: Color(0xFF9AA4B5)),
+              ),
+              const SizedBox(height: 12),
+              _AttachmentOptionTile(
+                icon: Icons.photo_library_outlined,
+                title: 'Photo (Auto-Optimized)',
+                subtitle: 'JPEG downscale up to 1280px for crisp, low-data analysis',
+                onTap: () => Navigator.of(ctx).pop('image'),
+              ),
+              _AttachmentOptionTile(
+                icon: Icons.picture_as_pdf_outlined,
+                title: 'PDF Document',
+                subtitle: 'Scripts, shot lists, briefs, contracts (up to 10 MB)',
+                onTap: () => Navigator.of(ctx).pop('pdf'),
+              ),
+              _AttachmentOptionTile(
+                icon: Icons.description_outlined,
+                title: 'Text, Code or Notes File',
+                subtitle: 'Any .txt, .md, .csv, .json, or .srt subtitle file',
+                onTap: () => Navigator.of(ctx).pop('any'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (selectedKind == null) return;
+    await _pickAndAnalyzeAttachment(selectedKind);
+  }
+
+  Future<void> _pickAndAnalyzeAttachment(String kind) async {
+    setState(() {
+      _pickingAttachment = true;
+      _lastError = null;
+    });
+    final res = await widget.bridge.pickAttachment(kind: kind);
+    if (!mounted) return;
+
+    if (res['ok'] != true) {
+      setState(() {
+        _pickingAttachment = false;
+        if (res['cancelled'] != true) {
+          _lastError = (res['error'] as String?) ?? 'Could not attach that file.';
+        }
+      });
+      return;
+    }
+
+    final attachment = PickedAttachment.fromMap(res);
+    if (attachment == null) {
+      setState(() {
+        _pickingAttachment = false;
+        _lastError = 'Unsupported attachment format.';
+      });
+      return;
+    }
+
+    setState(() {
+      _pickingAttachment = false;
+      _attachment = attachment;
+      _attachmentSummary = null;
+      _lastTranscript = 'Attached ${attachment.name} (${attachment.sizeSummary}). Analyzing...';
+    });
+
+    await _analyzeAttachedFile(
+      attachment: attachment,
+      question: _textController.text.trim().isEmpty
+          ? 'Recognize what is inside this file/photo, summarize the important details, and get ready for my questions.'
+          : _textController.text.trim(),
+      clearInputIfSubmitted: _textController.text.trim().isNotEmpty,
+    );
+  }
+
+  Future<void> _analyzeAttachedFile({
+    required PickedAttachment attachment,
+    required String question,
+    bool clearInputIfSubmitted = false,
+  }) async {
+    final key = await widget.bridge.loadApiKey();
+    if (key == null || key.isEmpty) {
+      if (mounted) {
+        setState(() => _lastError = 'No Gemini API key found. Add it in Settings.');
+      }
+      return;
+    }
+    if (clearInputIfSubmitted) {
+      _textController.clear();
+    }
+
+    setState(() {
+      _sendingText = true;
+      _lastError = null;
+      _state = AssistantState.thinking;
+      _statusLine = 'Analyzing ${attachment.name}...';
+    });
+
+    final res = await widget.smartRouter.analyzeAttachment(
+      apiKey: key,
+      attachment: attachment,
+      question: question,
+      userLanguageHint: 'same language as user',
+    );
+    if (!mounted) return;
+
+    setState(() {
+      _sendingText = false;
+      if (res.ok) {
+        _attachmentSummary = res.text;
+        _lastTranscript = res.text;
+        _state = _isLive ? _state : AssistantState.idleWakeWord;
+        _statusLine = _settings.isNovaWakeModelActive
+            ? 'Listening in background for "${_settings.assistantName}"...'
+            : 'Ask a question about ${attachment.name}';
+      } else {
+        _lastError = res.text;
+        _state = AssistantState.error;
+        _statusLine = 'Tap the glass lens to retry';
+      }
+    });
+
+    if (res.ok) {
+      await widget.bridge.injectLiveContext('File "${attachment.name}": ${res.text}');
+      await widget.bridge.speakCue(res.text);
+      await _recordLatency('smart_helper', res.durationMs, res.durationMs);
+    }
+  }
+
+  Future<void> _clearAttachment() async {
+    setState(() {
+      _attachment = null;
+      _attachmentSummary = null;
+    });
+    await widget.bridge.injectLiveContext('');
+  }
+
+  Future<void> _recordLatency(String routeType, int firstMs, int? helperMs) async {
+    final updatedList = [
+      ..._settings.latencyHistory,
+      LatencyRecord(
+        timestampIso: DateTime.now().toUtc().toIso8601String(),
+        routeType: routeType,
+        firstAudioMs: firstMs,
+        helperMs: helperMs,
+      ),
+    ];
+    final trimmed =
+        updatedList.length > 30 ? updatedList.sublist(updatedList.length - 30) : updatedList;
+    final next = _settings.copyWith(latencyHistory: trimmed);
+    if (mounted) setState(() => _settings = next);
+    await widget.bridge.saveSettingsJson(next.toJsonString());
+    widget.onSettingsChanged(next);
+  }
+
   Future<void> _sendQuickText() async {
     final prompt = _textController.text.trim();
     if (prompt.isEmpty || _sendingText) return;
-    _textController.clear();
 
+    if (_attachment != null) {
+      await _analyzeAttachedFile(
+        attachment: _attachment!,
+        question: prompt,
+        clearInputIfSubmitted: true,
+      );
+      return;
+    }
+
+    _textController.clear();
     if (_isLive) {
       await widget.bridge.sendLiveTextTurn(prompt);
       return;
@@ -215,30 +418,16 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
         _state = AssistantState.idleWakeWord;
         _statusLine = _settings.isNovaWakeModelActive
             ? 'Listening in background for "${_settings.assistantName}"...'
-            : 'Tap the glass orb to talk';
+            : 'Tap the glass lens to talk';
       } else {
         _lastError = res.text;
         _state = AssistantState.error;
-        _statusLine = 'Tap the glass orb to retry';
+        _statusLine = 'Tap the glass lens to retry';
       }
     });
     if (res.ok) {
       await widget.bridge.speakCue(res.text);
-      final updatedList = [
-        ..._settings.latencyHistory,
-        LatencyRecord(
-          timestampIso: DateTime.now().toUtc().toIso8601String(),
-          routeType: 'smart_helper',
-          firstAudioMs: res.durationMs,
-          helperMs: res.durationMs,
-        ),
-      ];
-      final trimmed =
-          updatedList.length > 30 ? updatedList.sublist(updatedList.length - 30) : updatedList;
-      final next = _settings.copyWith(latencyHistory: trimmed);
-      setState(() => _settings = next);
-      await widget.bridge.saveSettingsJson(next.toJsonString());
-      widget.onSettingsChanged(next);
+      await _recordLatency('smart_helper', res.durationMs, res.durationMs);
     }
   }
 
@@ -281,13 +470,14 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
   }
 
   Color _accentForState() {
+    // Refined macOS Tahoe / Golden Gate titanium + amber + sage optical palette
     return switch (_state) {
-      AssistantState.speaking => const Color(0xFF34D399),
-      AssistantState.thinking => const Color(0xFFA78BFA),
-      AssistantState.listening => const Color(0xFF38BDF8),
-      AssistantState.muted => const Color(0xFF64748B),
-      AssistantState.error => const Color(0xFFFB7185),
-      AssistantState.idleWakeWord => const Color(0xFF60A5FA),
+      AssistantState.speaking => const Color(0xFF83D9BA),
+      AssistantState.thinking => const Color(0xFFE5B980),
+      AssistantState.listening => const Color(0xFF96C7F8),
+      AssistantState.muted => const Color(0xFF7B8699),
+      AssistantState.error => const Color(0xFFEE8B94),
+      AssistantState.idleWakeWord => const Color(0xFFA9C1E8),
     };
   }
 
@@ -302,10 +492,25 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
         : _settings.assistantName.trim().toUpperCase();
 
     return Scaffold(
-      backgroundColor: const Color(0xFF060911),
+      backgroundColor: const Color(0xFF07090E),
       body: Stack(
         children: [
-          // Dynamic ambient Apple liquid aurora mesh
+          // Subtle Golden Gate twilight atmosphere behind smoked Liquid Glass
+          Positioned.fill(
+            child: Container(
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Color(0xFF0A0E16),
+                    Color(0xFF07090E),
+                    Color(0xFF0C1018),
+                  ],
+                ),
+              ),
+            ),
+          ),
           Positioned.fill(
             child: AnimatedBuilder(
               animation: _ambientController,
@@ -313,9 +518,10 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                 final angle = _ambientController.value * 2 * math.pi;
                 return Stack(
                   children: [
+                    // Cool Pacific horizon mist
                     Positioned(
-                      top: -110 + math.sin(angle) * 28,
-                      left: -70 + math.cos(angle) * 24,
+                      top: -120 + math.sin(angle) * 18,
+                      left: -70 + math.cos(angle) * 16,
                       child: Container(
                         width: 340,
                         height: 340,
@@ -323,24 +529,25 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                           shape: BoxShape.circle,
                           gradient: RadialGradient(
                             colors: [
-                              accent.withValues(alpha: 0.28),
+                              accent.withValues(alpha: 0.16),
                               Colors.transparent,
                             ],
                           ),
                         ),
                       ),
                     ),
+                    // Subtle Golden Gate warm dusk refraction
                     Positioned(
-                      bottom: -120 + math.cos(angle) * 26,
-                      right: -80 + math.sin(angle) * 22,
+                      bottom: -110 + math.cos(angle) * 16,
+                      right: -75 + math.sin(angle) * 14,
                       child: Container(
-                        width: 360,
-                        height: 360,
+                        width: 350,
+                        height: 350,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
                           gradient: RadialGradient(
                             colors: [
-                              const Color(0xFF34D399).withValues(alpha: 0.16),
+                              const Color(0xFFD68D5B).withValues(alpha: 0.11),
                               Colors.transparent,
                             ],
                           ),
@@ -354,13 +561,13 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
           ),
           SafeArea(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(18, 10, 18, 16),
+              padding: const EdgeInsets.fromLTRB(18, 10, 18, 14),
               child: Column(
                 children: [
-                  // Frosted Apple-glass top header
+                  // Tahoe Smoked Glass Header
                   _GlassPanel(
-                    radius: 20,
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                    radius: 22,
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
                     child: Row(
                       children: [
                         Expanded(
@@ -375,8 +582,8 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                                       style: const TextStyle(
                                         fontSize: 21,
                                         fontWeight: FontWeight.bold,
-                                        letterSpacing: 1.4,
-                                        color: Colors.white,
+                                        letterSpacing: 1.8,
+                                        color: Color(0xFFF6F8FC),
                                       ),
                                     ),
                                     const TextSpan(
@@ -384,7 +591,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                                       style: TextStyle(
                                         fontSize: 12,
                                         fontWeight: FontWeight.w500,
-                                        color: Color(0xFFCBD5E1),
+                                        color: Color(0xFFC2CBD9),
                                       ),
                                     ),
                                   ],
@@ -396,7 +603,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                                 style: TextStyle(
                                   fontSize: 11.5,
                                   fontStyle: FontStyle.italic,
-                                  color: Color(0xFF94A3B8),
+                                  color: Color(0xFF8C97AA),
                                 ),
                               ),
                             ],
@@ -407,17 +614,21 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                             margin: const EdgeInsets.only(right: 6),
                             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                             decoration: BoxDecoration(
-                              color: accent.withValues(alpha: 0.18),
+                              color: Colors.white.withValues(alpha: 0.06),
                               borderRadius: BorderRadius.circular(999),
-                              border: Border.all(color: accent.withValues(alpha: 0.35)),
+                              border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
                             ),
                             child: Text(
                               '$latestMs ms',
-                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                                color: Color(0xFFDDE4F0),
+                              ),
                             ),
                           ),
                         IconButton(
-                          icon: const Icon(Icons.tune_rounded, color: Colors.white),
+                          icon: const Icon(Icons.tune_rounded, color: Color(0xFFE7ECF5)),
                           onPressed: () {
                             Navigator.of(context).push(
                               MaterialPageRoute(
@@ -438,25 +649,25 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                       ],
                     ),
                   ),
-                  const SizedBox(height: 18),
-                  // Status pill
+                  const SizedBox(height: 14),
+                  // Minimal Liquid Status Capsule
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
                     decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.06),
+                      color: Colors.white.withValues(alpha: 0.045),
                       borderRadius: BorderRadius.circular(999),
-                      border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+                      border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Container(
-                          width: 8,
-                          height: 8,
+                          width: 7,
+                          height: 7,
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
                             color: accent,
-                            boxShadow: [BoxShadow(color: accent.withValues(alpha: 0.8), blurRadius: 8)],
+                            boxShadow: [BoxShadow(color: accent.withValues(alpha: 0.65), blurRadius: 8)],
                           ),
                         ),
                         const SizedBox(width: 8),
@@ -464,14 +675,14 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                           child: Text(
                             _statusLine,
                             textAlign: TextAlign.center,
-                            style: const TextStyle(fontSize: 13.5, color: Color(0xFFE2E8F0)),
+                            style: const TextStyle(fontSize: 13, color: Color(0xFFDCE3EF)),
                           ),
                         ),
                       ],
                     ),
                   ),
                   const Spacer(),
-                  // Creative Apple Liquid Glass Mic Orb + Reactive Rings
+                  // Optical Tahoe Liquid Glass Microphone Lens
                   GestureDetector(
                     onTap: () async {
                       if (_state == AssistantState.speaking) {
@@ -486,13 +697,13 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                       valueListenable: _micLevel,
                       builder: (context, level, _) {
                         final activeLvl = _settings.muted ? 0.0 : level;
-                        final ringOuter = 228.0 + activeLvl * 36.0;
-                        final ringMid = 196.0 + activeLvl * 24.0;
-                        final core = 162.0 + activeLvl * 14.0;
+                        final ringOuter = 212.0 + activeLvl * 26.0;
+                        final ringMid = 182.0 + activeLvl * 16.0;
+                        final core = 152.0 + activeLvl * 10.0;
 
                         return SizedBox(
-                          width: 268,
-                          height: 268,
+                          width: 248,
+                          height: 248,
                           child: Stack(
                             alignment: Alignment.center,
                             children: [
@@ -503,14 +714,8 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                                 decoration: BoxDecoration(
                                   shape: BoxShape.circle,
                                   border: Border.all(
-                                    color: accent.withValues(alpha: 0.16 + activeLvl * 0.25),
-                                    width: 1.4,
-                                  ),
-                                  gradient: RadialGradient(
-                                    colors: [
-                                      accent.withValues(alpha: 0.08 + activeLvl * 0.14),
-                                      Colors.transparent,
-                                    ],
+                                    color: Colors.white.withValues(alpha: 0.09 + activeLvl * 0.16),
+                                    width: 1.0,
                                   ),
                                 ),
                               ),
@@ -521,15 +726,20 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                                 decoration: BoxDecoration(
                                   shape: BoxShape.circle,
                                   border: Border.all(
-                                    color: Colors.white.withValues(alpha: 0.18 + activeLvl * 0.22),
-                                    width: 1.2,
+                                    color: accent.withValues(alpha: 0.20 + activeLvl * 0.22),
+                                    width: 1.1,
                                   ),
-                                  color: accent.withValues(alpha: 0.08),
+                                  gradient: RadialGradient(
+                                    colors: [
+                                      accent.withValues(alpha: 0.07 + activeLvl * 0.09),
+                                      Colors.transparent,
+                                    ],
+                                  ),
                                 ),
                               ),
                               ClipOval(
                                 child: BackdropFilter(
-                                  filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+                                  filter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
                                   child: AnimatedContainer(
                                     duration: const Duration(milliseconds: 120),
                                     width: core,
@@ -540,37 +750,49 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                                         begin: Alignment.topLeft,
                                         end: Alignment.bottomRight,
                                         colors: [
-                                          Colors.white.withValues(alpha: 0.28),
-                                          accent.withValues(alpha: 0.34),
-                                          const Color(0xFF0F172A).withValues(alpha: 0.55),
+                                          Colors.white.withValues(alpha: 0.18),
+                                          const Color(0xFF151B26).withValues(alpha: 0.72),
+                                          const Color(0xFF0A0D13).withValues(alpha: 0.88),
                                         ],
                                       ),
                                       border: Border.all(
-                                        color: Colors.white.withValues(alpha: 0.42),
-                                        width: 1.6,
+                                        color: Colors.white.withValues(alpha: 0.34),
+                                        width: 1.25,
                                       ),
                                       boxShadow: [
                                         BoxShadow(
-                                          color: accent.withValues(alpha: 0.35 + activeLvl * 0.3),
+                                          color: accent.withValues(alpha: 0.18 + activeLvl * 0.22),
                                           blurRadius: 34,
-                                          spreadRadius: 2,
+                                          spreadRadius: 1,
                                         ),
                                       ],
                                     ),
                                     child: Stack(
                                       alignment: Alignment.center,
                                       children: [
-                                        // Top specular glass reflection arc
+                                        // Crisp optical lens rim inside casing
+                                        Container(
+                                          width: core * 0.82,
+                                          height: core * 0.82,
+                                          decoration: BoxDecoration(
+                                            shape: BoxShape.circle,
+                                            border: Border.all(
+                                              color: accent.withValues(alpha: 0.22),
+                                              width: 1,
+                                            ),
+                                          ),
+                                        ),
+                                        // Top specular bevel crescent
                                         Positioned(
-                                          top: 14,
+                                          top: 10,
                                           child: Container(
-                                            width: core * 0.52,
-                                            height: 22,
+                                            width: core * 0.56,
+                                            height: 18,
                                             decoration: BoxDecoration(
                                               borderRadius: BorderRadius.circular(999),
                                               gradient: LinearGradient(
                                                 colors: [
-                                                  Colors.white.withValues(alpha: 0.45),
+                                                  Colors.white.withValues(alpha: 0.34),
                                                   Colors.white.withValues(alpha: 0.0),
                                                 ],
                                                 begin: Alignment.topCenter,
@@ -582,9 +804,11 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                                         Icon(
                                           _settings.muted
                                               ? Icons.mic_off_rounded
-                                              : (_isLive ? Icons.graphic_eq_rounded : Icons.mic_rounded),
-                                          size: 58,
-                                          color: Colors.white,
+                                              : (_isLive
+                                                  ? Icons.graphic_eq_rounded
+                                                  : Icons.mic_none_rounded),
+                                          size: 50,
+                                          color: const Color(0xFFF3F6FC),
                                         ),
                                       ],
                                     ),
@@ -600,12 +824,12 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                   const SizedBox(height: 8),
                   Text(
                     _isLive
-                        ? 'Tap glass orb to interrupt or sleep'
-                        : 'Say "${_settings.assistantName}" or tap glass orb',
-                    style: const TextStyle(fontSize: 12.5, color: Color(0xFF94A3B8)),
+                        ? 'Tap glass lens to interrupt or sleep'
+                        : 'Say "${_settings.assistantName}" or tap glass lens',
+                    style: const TextStyle(fontSize: 12, color: Color(0xFF8C97AA)),
                   ),
                   if (!_settings.muted) ...[
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 10),
                     ValueListenableBuilder<double>(
                       valueListenable: _micLevel,
                       builder: (context, level, _) => _GlassWaveformStrip(
@@ -619,15 +843,15 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                     Padding(
                       padding: const EdgeInsets.only(bottom: 10),
                       child: _GlassPanel(
-                        radius: 18,
-                        tint: const Color(0xFFFB7185).withValues(alpha: 0.16),
+                        radius: 20,
+                        tint: const Color(0xFFEE8B94).withValues(alpha: 0.14),
                         padding: const EdgeInsets.all(14),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             const Text(
                               'Confirmation Required',
-                              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
                             ),
                             const SizedBox(height: 6),
                             Text(_pendingConfirm!.humanSummary, style: const TextStyle(fontSize: 13)),
@@ -658,55 +882,147 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                     ),
                   if (_lastTranscript != null)
                     Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
+                      padding: const EdgeInsets.only(bottom: 8),
                       child: _GlassPanel(
-                        radius: 16,
+                        radius: 18,
                         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                         child: Text(
                           _lastTranscript!,
-                          maxLines: 3,
+                          maxLines: 4,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 13.5, color: Color(0xFFE2E8F0)),
+                          style: const TextStyle(fontSize: 13.5, color: Color(0xFFE3E8F2)),
                         ),
                       ),
                     ),
                   if (_lastError != null)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 8),
-                      child: Text(
-                        _lastError!,
-                        style: const TextStyle(color: Color(0xFFFB7185), fontSize: 13),
-                        textAlign: TextAlign.center,
+                      child: _GlassPanel(
+                        radius: 16,
+                        tint: const Color(0xFFEE8B94).withValues(alpha: 0.12),
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                _lastError!,
+                                style: const TextStyle(color: Color(0xFFF3A7AF), fontSize: 12.5),
+                              ),
+                            ),
+                            if (_lastError!.toLowerCase().contains('display over other apps'))
+                              TextButton(
+                                onPressed: () async {
+                                  await widget.bridge.requestOverlayPermission();
+                                  if (mounted) setState(() => _lastError = null);
+                                },
+                                child: const Text('Enable'),
+                              ),
+                          ],
+                        ),
                       ),
                     ),
-                  // Frosted glass quick text & control bar
+                  // Tahoe Smoked Glass Composer + Attachment Pill
                   _GlassPanel(
-                    radius: 20,
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    radius: 24,
+                    padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
                     child: Column(
                       children: [
+                        if (_attachment != null)
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(2, 0, 2, 8),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.06),
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+                              ),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    _attachment!.isImage
+                                        ? Icons.image_outlined
+                                        : (_attachment!.isPdf
+                                            ? Icons.picture_as_pdf_outlined
+                                            : Icons.description_outlined),
+                                    size: 16,
+                                    color: accent,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      '${_attachment!.name} · ${_attachment!.sizeSummary}',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        color: Color(0xFFE2E8F0),
+                                      ),
+                                    ),
+                                  ),
+                                  if (_attachmentSummary != null)
+                                    const Padding(
+                                      padding: EdgeInsets.only(right: 4),
+                                      child: Icon(
+                                        Icons.check_circle_outline,
+                                        size: 14,
+                                        color: Color(0xFF83D9BA),
+                                      ),
+                                    ),
+                                  GestureDetector(
+                                    onTap: _clearAttachment,
+                                    child: const Icon(
+                                      Icons.close_rounded,
+                                      size: 16,
+                                      color: Color(0xFF9AA4B5),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
                         Row(
                           children: [
+                            IconButton.filledTonal(
+                              onPressed: (_pickingAttachment || _sendingText)
+                                  ? null
+                                  : _openAttachmentSheet,
+                              tooltip: 'Attach Photo, PDF or File',
+                              style: IconButton.styleFrom(
+                                backgroundColor: Colors.white.withValues(alpha: 0.08),
+                                foregroundColor: const Color(0xFFE2E8F0),
+                              ),
+                              icon: const Icon(Icons.add_rounded, size: 20),
+                            ),
+                            const SizedBox(width: 8),
                             Expanded(
                               child: TextField(
                                 controller: _textController,
                                 textInputAction: TextInputAction.send,
                                 onSubmitted: (_) => _sendQuickText(),
-                                style: const TextStyle(fontSize: 14),
-                                decoration: const InputDecoration(
-                                  hintText: 'Ask by text or voice...',
+                                style: const TextStyle(fontSize: 14, color: Color(0xFFF3F6FC)),
+                                decoration: InputDecoration(
+                                  hintText: _attachment != null
+                                      ? 'Ask about ${_attachment!.name}...'
+                                      : 'Ask by text, voice, photo or PDF...',
+                                  hintStyle: const TextStyle(color: Color(0xFF7D889B)),
                                   isDense: true,
                                   border: InputBorder.none,
                                 ),
                               ),
                             ),
+                            const SizedBox(width: 6),
                             IconButton.filledTonal(
                               onPressed: _sendingText ? null : _sendQuickText,
+                              style: IconButton.styleFrom(
+                                backgroundColor: Colors.white.withValues(alpha: 0.14),
+                                foregroundColor: Colors.white,
+                              ),
                               icon: const Icon(Icons.arrow_upward_rounded, size: 18),
                             ),
                           ],
                         ),
-                        const Divider(height: 12, color: Color(0x22FFFFFF)),
+                        const Divider(height: 12, color: Color(0x1EFFFFFF)),
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                           children: [
@@ -714,15 +1030,26 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                               onPressed: _toggleMute,
                               icon: Icon(
                                 _settings.muted ? Icons.volume_up_rounded : Icons.mic_off_rounded,
-                                size: 18,
+                                size: 17,
+                                color: const Color(0xFFC8D0DE),
                               ),
-                              label: Text(_settings.muted ? 'Unmute' : 'Mute'),
+                              label: Text(
+                                _settings.muted ? 'Unmute' : 'Mute',
+                                style: const TextStyle(color: Color(0xFFD5DCE8)),
+                              ),
                             ),
                             if (_isLive)
                               TextButton.icon(
                                 onPressed: _endLiveToIdle,
-                                icon: const Icon(Icons.stop_circle_outlined, size: 18),
-                                label: const Text('Sleep'),
+                                icon: const Icon(
+                                  Icons.stop_circle_outlined,
+                                  size: 17,
+                                  color: Color(0xFFC8D0DE),
+                                ),
+                                label: const Text(
+                                  'Sleep',
+                                  style: TextStyle(color: Color(0xFFD5DCE8)),
+                                ),
                               ),
                           ],
                         ),
@@ -739,10 +1066,70 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
   }
 }
 
+class _AttachmentOptionTile extends StatelessWidget {
+  const _AttachmentOptionTile({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(14),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
+        child: Row(
+          children: [
+            Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+              ),
+              child: Icon(icon, size: 19, color: const Color(0xFFE2E8F0)),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w500,
+                      color: Color(0xFFF3F6FC),
+                    ),
+                  ),
+                  const SizedBox(height: 1),
+                  Text(
+                    subtitle,
+                    style: const TextStyle(fontSize: 12, color: Color(0xFF9AA4B5)),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _GlassPanel extends StatelessWidget {
   const _GlassPanel({
     required this.child,
-    this.radius = 18,
+    this.radius = 20,
     this.padding = const EdgeInsets.all(12),
     this.tint,
   });
@@ -757,13 +1144,20 @@ class _GlassPanel extends StatelessWidget {
     return ClipRRect(
       borderRadius: BorderRadius.circular(radius),
       child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+        filter: ImageFilter.blur(sigmaX: 26, sigmaY: 26),
         child: Container(
           padding: padding,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(radius),
-            color: tint ?? Colors.white.withValues(alpha: 0.08),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                tint ?? Colors.white.withValues(alpha: 0.095),
+                tint ?? Colors.white.withValues(alpha: 0.035),
+              ],
+            ),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.16), width: 1.0),
           ),
           child: child,
         ),
@@ -780,21 +1174,21 @@ class _GlassWaveformStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const weights = [0.35, 0.65, 0.9, 1.0, 0.85, 0.55, 0.95, 0.7, 0.4];
+    const weights = [0.30, 0.58, 0.85, 1.0, 0.80, 0.52, 0.90, 0.62, 0.34];
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         for (final w in weights)
           AnimatedContainer(
             duration: const Duration(milliseconds: 110),
-            margin: const EdgeInsets.symmetric(horizontal: 3),
-            width: 4,
-            height: 6 + (level * 22 * w),
+            margin: const EdgeInsets.symmetric(horizontal: 2.5),
+            width: 3,
+            height: 5 + (level * 20 * w),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(999),
               color: level > 0.04
-                  ? accent.withValues(alpha: 0.45 + 0.55 * level)
-                  : Colors.white.withValues(alpha: 0.2),
+                  ? accent.withValues(alpha: 0.50 + 0.50 * level)
+                  : Colors.white.withValues(alpha: 0.18),
             ),
           ),
       ],

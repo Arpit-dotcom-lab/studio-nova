@@ -1,15 +1,20 @@
 package com.studionova.studio_nova
 
 import android.Manifest
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import android.provider.OpenableColumns
 import android.provider.Settings
+import android.util.Base64
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import io.flutter.embedding.android.FlutterActivity
@@ -17,21 +22,25 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
 import java.io.BufferedReader
+import java.io.ByteArrayOutputStream
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.SocketTimeoutException
 import java.net.URL
 import java.net.UnknownHostException
 import kotlin.concurrent.thread
+import kotlin.math.max
 
 class MainActivity : FlutterActivity() {
     private val methodChannelName = "com.studionova/native"
     private val eventChannelName = "com.studionova/audio_events"
     private val permRequestCode = 9001
+    private val pickAttachmentCode = 9002
 
     private lateinit var keystore: KeystoreHelper
     private lateinit var actions: DeviceActionHandler
     private var pendingPermResult: MethodChannel.Result? = null
+    private var pendingPickResult: MethodChannel.Result? = null
 
     private fun hasRecordAudio(): Boolean =
         ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) ==
@@ -117,6 +126,19 @@ class MainActivity : FlutterActivity() {
                         ActivityCompat.requestPermissions(this, needed.toTypedArray(), permRequestCode)
                     }
                 }
+                "canDrawOverlays" -> result.success(Settings.canDrawOverlays(this))
+                "requestOverlayPermission" -> {
+                    try {
+                        val intent = Intent(
+                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                            Uri.parse("package:$packageName")
+                        )
+                        startActivity(intent)
+                        result.success(true)
+                    } catch (_: Exception) {
+                        result.success(false)
+                    }
+                }
                 "startBackgroundService" -> {
                     ensureServiceStarted()
                     result.success(hasRecordAudio())
@@ -182,6 +204,11 @@ class MainActivity : FlutterActivity() {
                     NovaBackgroundService.instance?.sendLiveTextTurn(text)
                     result.success(true)
                 }
+                "injectLiveContext" -> {
+                    val contextText = call.argument<String>("contextText").orEmpty()
+                    NovaBackgroundService.instance?.injectLiveContext(contextText)
+                    result.success(true)
+                }
                 "resolveConfirmation" -> {
                     val approved = call.argument<Boolean>("approved") ?: false
                     NovaBackgroundService.instance?.resolvePendingConfirmation(approved)
@@ -214,6 +241,30 @@ class MainActivity : FlutterActivity() {
                     val text = call.argument<String>("text") ?: "Checking, Director"
                     NovaBackgroundService.instance?.audioEngine?.speakCue(text)
                     result.success(true)
+                }
+                "pickAttachment" -> {
+                    val kind = call.argument<String>("kind") ?: "any"
+                    pendingPickResult?.success(null)
+                    pendingPickResult = result
+                    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = when (kind) {
+                            "image" -> "image/*"
+                            "pdf" -> "application/pdf"
+                            else -> "*/*"
+                        }
+                        if (kind == "any") {
+                            putExtra(
+                                Intent.EXTRA_MIME_TYPES,
+                                arrayOf("image/*", "application/pdf", "text/*")
+                            )
+                        }
+                    }
+                    startActivityForResult(intent, pickAttachmentCode)
+                }
+                "getAppVersion" -> {
+                    val pInfo = packageManager.getPackageInfo(packageName, 0)
+                    result.success(mapOf("versionName" to (pInfo.versionName ?: "1.0.8")))
                 }
                 "openWebsite" -> {
                     val url = call.argument<String>("url").orEmpty()
@@ -266,6 +317,123 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == pickAttachmentCode) {
+            val cb = pendingPickResult
+            pendingPickResult = null
+            if (cb == null) return
+            if (resultCode != Activity.RESULT_OK || data?.data == null) {
+                cb.success(null)
+                return
+            }
+            val uri = data.data!!
+            thread(start = true, name = "NovaAttachmentOptimize") {
+                val payload = processPickedUri(uri)
+                Handler(Looper.getMainLooper()).post { cb.success(payload) }
+            }
+        }
+    }
+
+    private fun processPickedUri(uri: Uri): Map<String, Any> {
+        val mime = contentResolver.getType(uri) ?: "application/octet-stream"
+        var displayName = "attachment"
+        var rawSize = 0L
+        contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                val sizeIdx = cursor.getColumnIndex(OpenableColumns.SIZE)
+                if (nameIdx >= 0) displayName = cursor.getString(nameIdx) ?: displayName
+                if (sizeIdx >= 0) rawSize = cursor.getLong(sizeIdx)
+            }
+        }
+
+        return try {
+            if (mime.startsWith("image/")) {
+                optimizeImageUri(uri, displayName, rawSize)
+            } else if (mime == "application/pdf" || displayName.lowercase().endsWith(".pdf")) {
+                val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: ByteArray(0)
+                if (bytes.size > 10 * 1024 * 1024) {
+                    return mapOf("ok" to false, "error" to "PDF is larger than 10 MB limit for free-tier analysis.")
+                }
+                mapOf(
+                    "ok" to true,
+                    "kind" to "pdf",
+                    "name" to displayName,
+                    "mimeType" to "application/pdf",
+                    "base64" to Base64.encodeToString(bytes, Base64.NO_WRAP),
+                    "originalBytes" to bytes.size,
+                    "optimizedBytes" to bytes.size
+                )
+            } else {
+                val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: ByteArray(0)
+                val clipped = if (bytes.size > 100 * 1024) bytes.copyOf(100 * 1024) else bytes
+                mapOf(
+                    "ok" to true,
+                    "kind" to "text",
+                    "name" to displayName,
+                    "mimeType" to "text/plain",
+                    "textContent" to String(clipped, Charsets.UTF_8),
+                    "originalBytes" to bytes.size,
+                    "optimizedBytes" to clipped.size
+                )
+            }
+        } catch (e: Exception) {
+            mapOf("ok" to false, "error" to "Could not read file: ${e.message}")
+        }
+    }
+
+    /**
+     * Downscales photos to max 1280px and compresses to clean 82% JPEG (strips EXIF)
+     * for fast mobile uploads and accurate Gemini vision analysis.
+     */
+    private fun optimizeImageUri(uri: Uri, name: String, rawSize: Long): Map<String, Any> {
+        val rawBytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
+            ?: return mapOf("ok" to false, "error" to "Could not open image.")
+
+        val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, boundsOpts)
+        val maxDim = max(boundsOpts.outWidth, boundsOpts.outHeight)
+        var sampleSize = 1
+        while (maxDim / sampleSize > 2048) {
+            sampleSize *= 2
+        }
+
+        val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+        val decoded = BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, decodeOpts)
+            ?: return mapOf("ok" to false, "error" to "Unsupported image format.")
+
+        val w = decoded.width
+        val h = decoded.height
+        val targetMax = 1280
+        val scaled = if (max(w, h) > targetMax) {
+            val scale = targetMax.toFloat() / max(w, h).toFloat()
+            Bitmap.createScaledBitmap(decoded, (w * scale).toInt(), (h * scale).toInt(), true)
+        } else {
+            decoded
+        }
+        if (scaled != decoded) decoded.recycle()
+
+        val out = ByteArrayOutputStream()
+        scaled.compress(Bitmap.CompressFormat.JPEG, 82, out)
+        val finalW = scaled.width
+        val finalH = scaled.height
+        scaled.recycle()
+        val optimized = out.toByteArray()
+
+        return mapOf(
+            "ok" to true,
+            "kind" to "image",
+            "name" to name,
+            "mimeType" to "image/jpeg",
+            "base64" to Base64.encodeToString(optimized, Base64.NO_WRAP),
+            "originalBytes" to (if (rawSize > 0) rawSize.toInt() else rawBytes.size),
+            "optimizedBytes" to optimized.size,
+            "width" to finalW,
+            "height" to finalH
+        )
     }
 
     override fun onRequestPermissionsResult(
@@ -336,7 +504,6 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
-        // Detach UI callback only; keep NovaBackgroundService listening in the background!
         NovaBackgroundService.uiEventSink = null
         super.onDestroy()
     }

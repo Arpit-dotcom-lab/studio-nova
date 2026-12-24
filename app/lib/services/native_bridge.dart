@@ -165,6 +165,29 @@ class NativeBridge {
     return (await _channel.invokeMethod<bool>('requestIgnoreBatteryOptimizations')) ?? false;
   }
 
+  Future<bool> canDrawOverlays() async {
+    return (await _channel.invokeMethod<bool>('canDrawOverlays')) ?? false;
+  }
+
+  Future<bool> requestOverlayPermission() async {
+    return (await _channel.invokeMethod<bool>('requestOverlayPermission')) ?? false;
+  }
+
+  Future<bool> injectLiveContext(String contextText) async {
+    return (await _channel.invokeMethod<bool>('injectLiveContext', {'contextText': contextText})) ??
+        false;
+  }
+
+  Future<Map<String, dynamic>> pickAttachment({String kind = 'any'}) async {
+    final res = await _channel.invokeMethod<Map>('pickAttachment', {'kind': kind});
+    return _mapResult(res);
+  }
+
+  Future<String> getAppVersion() async {
+    final res = await _channel.invokeMethod<Map>('getAppVersion');
+    return (res?['versionName'] as String?) ?? '1.0.8';
+  }
+
   Future<void> startLiveSession({String? assistantName, String? preferredModel}) async {
     await _channel.invokeMethod('startLiveSession', {
       'assistantName': ?assistantName,

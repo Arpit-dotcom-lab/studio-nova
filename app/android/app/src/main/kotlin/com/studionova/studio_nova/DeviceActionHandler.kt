@@ -1,5 +1,6 @@
 package com.studionova.studio_nova
 
+import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -13,8 +14,8 @@ import org.json.JSONObject
 import java.io.File
 
 /**
- * Executes safe, sandboxed Android actions: opening apps/websites, searching local MediaStore files,
- * managing local notes, and adjusting media volume.
+ * Executes safe Android actions: opening apps/websites (with BAL-safe checks),
+ * searching local MediaStore files, managing local notes, and adjusting media volume.
  */
 class DeviceActionHandler(private val context: Context) {
     private val notesFile = File(context.filesDir, "nova_notes.json")
@@ -22,6 +23,7 @@ class DeviceActionHandler(private val context: Context) {
     private val knownPackages = mapOf(
         "whatsapp" to listOf("com.whatsapp", "com.whatsapp.w4b"),
         "instagram" to listOf("com.instagram.android", "com.instagram.lite"),
+        "snapchat" to listOf("com.snapchat.android"),
         "youtube" to listOf("com.google.android.youtube"),
         "youtube music" to listOf("com.google.android.apps.youtube.music"),
         "chrome" to listOf("com.android.chrome"),
@@ -30,7 +32,6 @@ class DeviceActionHandler(private val context: Context) {
         "google maps" to listOf("com.google.android.apps.maps"),
         "spotify" to listOf("com.spotify.music"),
         "telegram" to listOf("org.telegram.messenger", "org.telegram.plus"),
-        "snapchat" to listOf("com.snapchat.android"),
         "facebook" to listOf("com.facebook.katana", "com.facebook.lite"),
         "x" to listOf("com.twitter.android"),
         "twitter" to listOf("com.twitter.android"),
@@ -49,6 +50,19 @@ class DeviceActionHandler(private val context: Context) {
         "gemini" to listOf("com.google.android.apps.bard")
     )
 
+    fun canLaunchFromBackground(): Boolean {
+        return Settings.canDrawOverlays(context) || isAppInForeground()
+    }
+
+    private fun isAppInForeground(): Boolean {
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return false
+        val procs = am.runningAppProcesses ?: return false
+        return procs.any {
+            it.processName == context.packageName &&
+                it.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
+        }
+    }
+
     fun openWebsite(url: String): Map<String, Any> {
         val trimmed = url.trim()
         val normalized = if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
@@ -59,6 +73,13 @@ class DeviceActionHandler(private val context: Context) {
         val uri = Uri.parse(normalized)
         if (uri.scheme != "https" && uri.scheme != "http") {
             return mapOf("ok" to false, "message" to "Only http/https websites can be opened safely.")
+        }
+        if (!canLaunchFromBackground()) {
+            return mapOf(
+                "ok" to false,
+                "missing_overlay_permission" to true,
+                "message" to "Android blocked opening a browser from background. Enable 'Display over other apps' in NOVA Settings for seamless switching."
+            )
         }
         return try {
             val intent = Intent(Intent.ACTION_VIEW, uri).apply {
@@ -76,6 +97,14 @@ class DeviceActionHandler(private val context: Context) {
         val query = raw.lowercase().replace(Regex("[^a-z0-9 ]"), " ").replace(Regex("\\s+"), " ").trim()
         if (query.isEmpty()) return mapOf("ok" to false, "message" to "No app name given.")
 
+        if (!canLaunchFromBackground()) {
+            return mapOf(
+                "ok" to false,
+                "missing_overlay_permission" to true,
+                "message" to "Android blocked opening $raw while NOVA is in the background. Turn on 'Display over other apps' in NOVA Settings so NOVA can switch between WhatsApp, Instagram, and Snapchat seamlessly."
+            )
+        }
+
         if (query == "settings" || query == "android settings" || query == "phone settings") {
             return try {
                 val intent = Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -88,7 +117,6 @@ class DeviceActionHandler(private val context: Context) {
 
         val pm = context.packageManager
 
-        // 1. Direct lookup via known package IDs first (fastest & avoids query filter misses)
         val candidates = knownPackages[query]
             ?: knownPackages.entries.firstOrNull { query.contains(it.key) || it.key.contains(query) }?.value
             ?: emptyList()
@@ -106,7 +134,6 @@ class DeviceActionHandler(private val context: Context) {
             }
         }
 
-        // 2. Launcher activity label & package scan
         val mainIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         val apps = if (Build.VERSION.SDK_INT >= 33) {
             pm.queryIntentActivities(mainIntent, PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_ALL.toLong()))

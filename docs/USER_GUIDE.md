@@ -11,24 +11,26 @@
    - Paste the key into Studio Nova and tap **Verify & Save Key**.
 
 ## 2. Everyday Use
-- **Wake Hands-Free:** Say **"Nova"** (or tap the big circle on screen). Zero audio goes online before the wake word.
-- **Ask Anything:** Simple questions are answered directly by **Gemini 4 Live** in the language you speak.
-- **Complex Tasks:** For coding, deep analysis, or long writing, Studio Nova says **"Checking, Director"** and calls **Gemini 3.8 Flash** once to get a thorough answer.
-- **Interrupt Anytime:** Just start speaking over Studio Nova (or tap the orb while it speaks) to stop it mid-sentence.
+- **Wake Hands-Free:** Say **"Nova"** (or tap the optical glass lens on screen). Zero audio goes online before the wake word.
+- **Ask Anything:** Simple questions are answered directly by **Gemini 4 Live** in the language you speak, waiting naturally until you finish speaking.
+- **Complex Tasks:** For coding, deep analysis, or long writing, **NOVA** says **"Checking, Director"** and calls **Gemini 3.8 Flash** once to get a thorough answer.
+- **Attach Photos, PDFs & Files (`+`):** Tap **`+`** in the bottom bar to attach a **Photo** (auto-optimized up to 1280px JPEG with EXIF stripped), **PDF Document**, or **Text/Code file**. NOVA analyzes it right away and answers any typed or spoken follow-up questions about it.
+- **Interrupt Anytime:** Just start speaking over NOVA (or tap the glass lens while it speaks) to stop it mid-sentence.
 - **Mute / Sleep:** Tap **Mute** to pause the microphone completely, or **Sleep** to return to offline wake-word listening.
 
-## 3. Safe Phone Actions
-Ask Studio Nova to:
-- *Open an app* ("Open YouTube" / "Open Settings")
+## 3. Safe Phone Actions & Seamless App Switching
+Ask NOVA to:
+- *Open or switch apps back-to-back* ("Open WhatsApp", then "Open Instagram", then "Open Snapchat") — enable **Seamless App Switching (Display Over Apps)** in Settings so Android lets NOVA launch every app smoothly even from background listening.
 - *Open a website* ("Open blackmagicdesign.com")
 - *Take a note* ("Create a note called Color Grade Ideas...")
 - *Search local files & notes* ("Find files matching trailer")
 - *Control speaker volume* ("Turn volume down" / "Set volume to 50 percent")
 
-Studio Nova will **always ask for your confirmation** before deleting, sending, buying, installing, or running risky commands.
+NOVA will **always ask for your confirmation** before deleting, sending, buying, installing, or running risky commands.
 
-## 4. Settings, Support & Deleting Data
-- **Edit Name / Sensitivity:** Open the gear icon (**Settings**) to rename the assistant or adjust wake-word sensitivity.
+## 4. Settings, Updates, Support & Deleting Data
+- **Edit Name / Sensitivity:** Open the sliders icon (**Settings**) to rename the assistant or adjust wake-word sensitivity.
+- **Check for Updates:** Tap **Check** under **Updates & Version** in Settings — new APKs use your permanent signing key and install right over the existing app without losing your key or settings.
 - **Speed Log:** View your recent turn response times and average speed in Settings.
 - **Report a Problem:** Tap **Report a Problem** to copy a safe diagnostic report (your API key is never included).
 - **Delete My Data:** Tap **Delete My Data** to wipe your API key, notes, logs, and settings from your phone.

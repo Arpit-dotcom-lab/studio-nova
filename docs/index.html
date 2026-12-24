@@ -6,27 +6,30 @@
   <title>Welcome to Creative Director Space — NOVA by Arpit</title>
   <style>
     :root {
-      --bg: #05070e;
-      --glass: rgba(255, 255, 255, 0.075);
-      --glass-strong: rgba(255, 255, 255, 0.12);
-      --border: rgba(255, 255, 255, 0.18);
-      --text: #f8fafc;
-      --muted: #94a3b8;
-      --cyan: #38bdf8;
-      --mint: #34d399;
-      --violet: #a78bfa;
+      --bg: #07090e;
+      --surface-top: #0b0f17;
+      --glass: linear-gradient(155deg, rgba(255,255,255,0.085), rgba(255,255,255,0.025));
+      --border: rgba(255, 255, 255, 0.14);
+      --border-hi: rgba(255, 255, 255, 0.24);
+      --text: #f3f6fc;
+      --muted: #8c97aa;
+      --silver: #cbd5e1;
+      --ice: #96c7f8;
+      --amber: #e5b980;
+      --sage: #83d9ba;
     }
     * { box-sizing: border-box; }
     body {
       margin: 0;
       font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "Segoe UI", sans-serif;
       color: var(--text);
-      background: var(--bg);
+      background: linear-gradient(180deg, var(--surface-top) 0%, var(--bg) 100%);
       min-height: 100vh;
       overflow-x: hidden;
       line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
     }
-    /* Dynamic Apple Liquid Aurora Backdrop */
+    /* Golden Gate Twilight Horizon behind Smoked Liquid Glass */
     .aurora {
       position: fixed;
       inset: 0;
@@ -37,74 +40,74 @@
     .blob {
       position: absolute;
       border-radius: 50%;
-      filter: blur(80px);
-      opacity: 0.55;
-      animation: drift 14s ease-in-out infinite alternate;
+      filter: blur(110px);
+      opacity: 0.42;
+      animation: drift 16s ease-in-out infinite alternate;
     }
-    .b1 { width: 520px; height: 520px; top: -140px; left: -120px; background: radial-gradient(circle, #0ea5e9, transparent 70%); }
-    .b2 { width: 480px; height: 480px; top: 80px; right: -140px; background: radial-gradient(circle, #8b5cf6, transparent 70%); animation-delay: -5s; }
-    .b3 { width: 420px; height: 420px; bottom: -140px; left: 30%; background: radial-gradient(circle, #10b981, transparent 70%); animation-delay: -9s; }
+    .b1 { width: 520px; height: 520px; top: -180px; left: -120px; background: radial-gradient(circle, rgba(150, 199, 248, 0.45), transparent 72%); }
+    .b2 { width: 460px; height: 460px; top: 120px; right: -150px; background: radial-gradient(circle, rgba(214, 141, 91, 0.34), transparent 72%); animation-delay: -6s; }
+    .b3 { width: 440px; height: 440px; bottom: -160px; left: 26%; background: radial-gradient(circle, rgba(131, 217, 186, 0.25), transparent 72%); animation-delay: -11s; }
     @keyframes drift {
       0% { transform: translate(0px, 0px) scale(1); }
-      100% { transform: translate(40px, 28px) scale(1.12); }
+      100% { transform: translate(26px, 18px) scale(1.06); }
     }
 
     .wrap {
-      max-width: 920px;
+      max-width: 940px;
       margin: 0 auto;
-      padding: 26px 18px 72px;
+      padding: 24px 18px 72px;
     }
     .nav-glass {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      padding: 12px 18px;
+      padding: 11px 18px;
       border-radius: 999px;
       background: var(--glass);
-      backdrop-filter: blur(26px) saturate(180%);
-      -webkit-backdrop-filter: blur(26px) saturate(180%);
+      backdrop-filter: blur(28px) saturate(160%);
+      -webkit-backdrop-filter: blur(28px) saturate(160%);
       border: 1px solid var(--border);
-      box-shadow: inset 0 1px 0 rgba(255,255,255,0.22);
-      margin-bottom: 24px;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.20), 0 12px 30px rgba(0,0,0,0.35);
+      margin-bottom: 22px;
       font-size: 13px;
     }
     .live-badge {
       display: inline-flex;
       align-items: center;
       gap: 8px;
-      color: #bae6fd;
-      font-weight: 600;
+      color: var(--silver);
+      font-weight: 500;
     }
     .pulse-dot {
-      width: 8px;
-      height: 8px;
+      width: 7px;
+      height: 7px;
       border-radius: 50%;
-      background: var(--mint);
-      box-shadow: 0 0 12px var(--mint);
-      animation: pulse 1.6s infinite;
+      background: var(--sage);
+      box-shadow: 0 0 10px rgba(131, 217, 186, 0.75);
+      animation: pulse 2.2s infinite;
     }
     @keyframes pulse {
       0%, 100% { transform: scale(1); opacity: 1; }
-      50% { transform: scale(0.78); opacity: 0.45; }
+      50% { transform: scale(0.78); opacity: 0.48; }
     }
 
-    /* Liquid Glass Hero */
+    /* Tahoe Architectural Liquid Glass Hero */
     .hero-glass {
       position: relative;
       border-radius: 30px;
-      padding: 38px 30px 32px;
-      background: linear-gradient(145deg, rgba(255,255,255,0.13), rgba(255,255,255,0.04));
-      backdrop-filter: blur(32px) saturate(190%);
-      -webkit-backdrop-filter: blur(32px) saturate(190%);
-      border: 1px solid rgba(255,255,255,0.22);
+      padding: 36px 30px 30px;
+      background: linear-gradient(150deg, rgba(255,255,255,0.095), rgba(15,20,30,0.68));
+      backdrop-filter: blur(34px) saturate(165%);
+      -webkit-backdrop-filter: blur(34px) saturate(165%);
+      border: 1px solid var(--border-hi);
       box-shadow:
-        0 30px 80px rgba(0, 0, 0, 0.55),
-        inset 0 1px 0 rgba(255, 255, 255, 0.35);
+        0 32px 84px rgba(0, 0, 0, 0.62),
+        inset 0 1px 0 rgba(255, 255, 255, 0.28);
       overflow: hidden;
     }
     .hero-grid {
       display: grid;
-      grid-template-columns: 1.3fr 0.85fr;
+      grid-template-columns: 1.32fr 0.85fr;
       gap: 28px;
       align-items: center;
     }
@@ -112,12 +115,12 @@
       .hero-grid { grid-template-columns: 1fr; }
     }
     .main-logo-title {
-      margin: 0 0 10px;
-      font-size: clamp(28px, 4.8vw, 44px);
+      margin: 0 0 12px;
+      font-size: clamp(28px, 4.6vw, 43px);
       line-height: 1.08;
-      font-weight: 800;
+      font-weight: 700;
       letter-spacing: -0.025em;
-      background: linear-gradient(100deg, #ffffff 12%, #bae6fd 55%, #a7f3d0 95%);
+      background: linear-gradient(105deg, #ffffff 18%, #dce5f4 62%, #e8c9a5 100%);
       -webkit-background-clip: text;
       -webkit-text-fill-color: transparent;
     }
@@ -130,88 +133,98 @@
     .nova-word {
       font-size: 26px;
       font-weight: 800;
-      letter-spacing: 0.08em;
-      color: #ffffff;
+      letter-spacing: 0.10em;
+      color: #f8fafc;
     }
     .by-arpit {
       font-size: 13px;
       font-weight: 500;
-      color: #cbd5e1;
+      color: #c2cbd9;
       letter-spacing: 0.01em;
     }
     .tagline {
       margin: 0 0 16px;
       font-style: italic;
-      color: #7dd3fc;
-      font-size: 14px;
+      color: var(--muted);
+      font-size: 13.5px;
     }
     .pitch {
-      color: #cbd5e1;
-      font-size: 15.5px;
+      color: #c8d0de;
+      font-size: 15px;
       margin: 0 0 24px;
     }
     .cta-btn {
       display: inline-flex;
       align-items: center;
       gap: 10px;
-      padding: 15px 26px;
+      padding: 14px 25px;
       border-radius: 999px;
       text-decoration: none;
-      font-weight: 700;
-      font-size: 15.5px;
-      color: #050811;
-      background: linear-gradient(135deg, #ffffff, #bae6fd 65%, #a7f3d0);
-      box-shadow: 0 14px 36px rgba(56, 189, 248, 0.34), inset 0 1px 0 #ffffff;
+      font-weight: 600;
+      font-size: 15px;
+      color: #0b0e14;
+      background: linear-gradient(135deg, #f8fafc 0%, #dce4f2 62%, #e9d2b5 100%);
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45), inset 0 1px 0 #ffffff;
+      border: 1px solid rgba(255, 255, 255, 0.65);
       transition: transform 0.18s ease, box-shadow 0.18s ease;
     }
     .cta-btn:hover {
-      transform: translateY(-2px) scale(1.015);
-      box-shadow: 0 18px 44px rgba(56, 189, 248, 0.48);
+      transform: translateY(-2px);
+      box-shadow: 0 18px 42px rgba(150, 199, 248, 0.22), inset 0 1px 0 #ffffff;
     }
 
-    /* Interactive Liquid Glass Mic Showcase */
+    /* Optical Liquid Glass Microphone Lens Showcase */
     .orb-stage {
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      padding: 18px;
+      padding: 20px;
       border-radius: 24px;
-      background: rgba(255,255,255,0.05);
-      border: 1px solid rgba(255,255,255,0.16);
-      box-shadow: inset 0 1px 0 rgba(255,255,255,0.25);
+      background: rgba(255,255,255,0.035);
+      border: 1px solid rgba(255,255,255,0.12);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.16);
     }
     .liquid-orb {
-      width: 148px;
-      height: 148px;
+      width: 144px;
+      height: 144px;
       border-radius: 50%;
       display: grid;
       place-items: center;
       cursor: pointer;
       position: relative;
-      background: radial-gradient(circle at 30% 25%, rgba(255,255,255,0.55), rgba(56,189,248,0.36) 45%, rgba(16,185,129,0.22) 85%);
-      border: 1.5px solid rgba(255,255,255,0.45);
+      background: linear-gradient(145deg, rgba(255,255,255,0.18), rgba(21,27,38,0.78) 55%, rgba(10,13,19,0.92));
+      border: 1.25px solid rgba(255,255,255,0.34);
       box-shadow:
-        0 0 40px rgba(56, 189, 248, 0.4),
-        inset 0 8px 18px rgba(255, 255, 255, 0.35);
-      transition: transform 0.25s ease, box-shadow 0.25s ease;
+        0 18px 44px rgba(0, 0, 0, 0.55),
+        0 0 32px rgba(150, 199, 248, 0.18),
+        inset 0 10px 18px rgba(255, 255, 255, 0.22);
+      transition: transform 0.24s ease, box-shadow 0.24s ease;
+    }
+    .liquid-orb::after {
+      content: "";
+      position: absolute;
+      inset: 12px;
+      border-radius: 50%;
+      border: 1px solid rgba(150, 199, 248, 0.22);
+      pointer-events: none;
     }
     .liquid-orb:hover {
-      transform: scale(1.06);
-      box-shadow: 0 0 56px rgba(52, 211, 153, 0.55), inset 0 8px 20px rgba(255,255,255,0.45);
+      transform: scale(1.04);
+      box-shadow: 0 22px 50px rgba(0, 0, 0, 0.65), 0 0 42px rgba(229, 185, 128, 0.24), inset 0 10px 20px rgba(255,255,255,0.28);
     }
     .wave-row {
       display: flex;
       align-items: center;
-      gap: 5px;
-      height: 28px;
+      gap: 4px;
+      height: 24px;
       margin-top: 16px;
     }
     .bar {
-      width: 4px;
+      width: 3px;
       border-radius: 999px;
-      background: linear-gradient(180deg, #7dd3fc, #34d399);
-      animation: wave 1.15s ease-in-out infinite;
+      background: linear-gradient(180deg, var(--ice), var(--amber));
+      animation: wave 1.25s ease-in-out infinite;
     }
     .bar:nth-child(2) { animation-delay: 0.12s; }
     .bar:nth-child(3) { animation-delay: 0.24s; }
@@ -220,37 +233,37 @@
     .bar:nth-child(6) { animation-delay: 0.6s; }
     .bar:nth-child(7) { animation-delay: 0.72s; }
     @keyframes wave {
-      0%, 100% { height: 7px; opacity: 0.5; }
-      50% { height: 24px; opacity: 1; }
+      0%, 100% { height: 6px; opacity: 0.42; }
+      50% { height: 22px; opacity: 0.95; }
     }
 
     .promo-strip {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
       gap: 12px;
-      margin-top: 20px;
+      margin-top: 22px;
     }
     .promo-pill {
       padding: 14px 16px;
       border-radius: 18px;
-      background: var(--glass);
-      backdrop-filter: blur(20px);
+      background: rgba(255,255,255,0.045);
+      backdrop-filter: blur(22px);
       border: 1px solid var(--border);
-      box-shadow: inset 0 1px 0 rgba(255,255,255,0.16);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.14);
       font-size: 13.5px;
     }
-    .promo-pill strong { display: block; color: #ffffff; margin-bottom: 2px; }
+    .promo-pill strong { display: block; color: var(--text); font-weight: 600; margin-bottom: 2px; }
     .promo-pill span { color: var(--muted); font-size: 12.5px; }
 
     .warn-glass {
       margin: 22px 0;
-      padding: 16px 20px;
+      padding: 15px 20px;
       border-radius: 20px;
-      background: rgba(245, 158, 11, 0.12);
-      backdrop-filter: blur(20px);
-      border: 1px solid rgba(245, 158, 11, 0.36);
-      color: #fde68a;
-      font-size: 14px;
+      background: rgba(229, 185, 128, 0.09);
+      backdrop-filter: blur(22px);
+      border: 1px solid rgba(229, 185, 128, 0.28);
+      color: #f3dcc0;
+      font-size: 13.5px;
     }
 
     .steps-grid {
@@ -262,45 +275,45 @@
       padding: 20px;
       border-radius: 22px;
       background: var(--glass);
-      backdrop-filter: blur(24px);
-      -webkit-backdrop-filter: blur(24px);
+      backdrop-filter: blur(26px);
+      -webkit-backdrop-filter: blur(26px);
       border: 1px solid var(--border);
-      box-shadow: inset 0 1px 0 rgba(255,255,255,0.18);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.16);
     }
     .step-tag {
       display: inline-block;
-      font-size: 11.5px;
-      font-weight: 700;
+      font-size: 11px;
+      font-weight: 600;
       letter-spacing: 0.08em;
-      color: #7dd3fc;
-      background: rgba(56,189,248,0.14);
-      border: 1px solid rgba(56,189,248,0.28);
+      color: var(--ice);
+      background: rgba(150, 199, 248, 0.12);
+      border: 1px solid rgba(150, 199, 248, 0.24);
       padding: 3px 10px;
       border-radius: 999px;
       margin-bottom: 10px;
     }
-    .step-glass h2 { margin: 0 0 8px; font-size: 17px; color: #ffffff; }
-    .step-glass p, .step-glass li { font-size: 13.8px; color: #cbd5e1; }
+    .step-glass h2 { margin: 0 0 8px; font-size: 16.5px; font-weight: 600; color: var(--text); }
+    .step-glass p, .step-glass li { font-size: 13.5px; color: #c5cedc; }
     .step-glass ol, .step-glass ul { padding-left: 18px; margin: 8px 0 0; }
     code {
-      background: rgba(255,255,255,0.1);
+      background: rgba(255,255,255,0.08);
       padding: 2px 6px;
       border-radius: 6px;
-      font-size: 0.86em;
-      color: #bae6fd;
+      font-size: 0.85em;
+      color: #dce7f7;
       word-break: break-all;
     }
     .copy-btn {
       margin-top: 8px;
-      background: rgba(255,255,255,0.1);
-      color: #f8fafc;
+      background: rgba(255,255,255,0.08);
+      color: var(--text);
       border: 1px solid var(--border);
       border-radius: 999px;
       padding: 6px 12px;
       font-size: 12px;
       cursor: pointer;
     }
-    a { color: #7dd3fc; }
+    a { color: var(--ice); }
     footer {
       margin-top: 32px;
       text-align: center;
@@ -318,7 +331,7 @@
 
   <div class="wrap">
     <nav class="nav-glass">
-      <span class="live-badge"><span class="pulse-dot"></span> NOVA by Arpit &middot; v1.0.7</span>
+      <span class="live-badge"><span class="pulse-dot"></span> NOVA by Arpit &middot; v1.0.8</span>
       <a href="privacy.html" style="text-decoration:none; font-weight:600;">Privacy Policy</a>
     </nav>
 
@@ -332,10 +345,10 @@
           </div>
           <p class="tagline">the director's space</p>
           <p class="pitch">
-            A liquid-glass Gemini Live voice assistant built for creators and directors. Speaks your language, waits until you finish talking, works offline until you call <em>"Nova"</em>, and launches your apps hands-free.
+            Architectural Liquid Glass meets real-time Gemini Live voice. Listens cleanly until you pause, switches apps seamlessly one after another, optimizes attached photos &amp; PDFs for Q&amp;A, and updates cleanly over existing installs.
           </p>
           <a class="cta-btn" id="apk-download" href="https://github.com/Arpit-dotcom-lab/studio-nova/releases/latest/download/StudioNova-release.apk">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
               <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
               <line x1="12" y1="19" x2="12" y2="23"/>
@@ -347,7 +360,7 @@
 
         <div class="orb-stage">
           <div class="liquid-orb" onclick="document.getElementById('orb-hint').textContent='Listening for \"Nova\"...'" title="Tap to preview">
-            <svg width="46" height="46" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="#f3f6fc" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
               <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
               <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
               <line x1="12" y1="19" x2="12" y2="23"/>
@@ -357,26 +370,26 @@
             <div class="bar"></div><div class="bar"></div><div class="bar"></div>
             <div class="bar"></div><div class="bar"></div><div class="bar"></div><div class="bar"></div>
           </div>
-          <p id="orb-hint" style="margin:10px 0 0; font-size:12.5px; color:#cbd5e1;">Always-on Voice Core &middot; Android 8–16</p>
+          <p id="orb-hint" style="margin:10px 0 0; font-size:12px; color:#c2cbd9;">Optical Voice Core &middot; Android 8–16</p>
         </div>
       </div>
 
       <div class="promo-strip">
         <div class="promo-pill">
+          <strong>Seamless App Switching</strong>
+          <span>Opens WhatsApp, Instagram, Snapchat &amp; more back-to-back without stalling.</span>
+        </div>
+        <div class="promo-pill">
+          <strong>Photo, PDF &amp; File Q&amp;A</strong>
+          <span>Auto-optimizes photos (1280px JPEG, EXIF stripped) &amp; analyzes PDFs in chat.</span>
+        </div>
+        <div class="promo-pill">
           <strong>Offline Wake Word</strong>
           <span>Zero audio leaves your phone until you say "Nova".</span>
         </div>
         <div class="promo-pill">
-          <strong>Natural Turn Timing</strong>
-          <span>Listens patiently until you finish, with instant barge-in.</span>
-        </div>
-        <div class="promo-pill">
-          <strong>Real Phone Control</strong>
-          <span>Open Instagram, WhatsApp, YouTube, notes, or volume safely.</span>
-        </div>
-        <div class="promo-pill">
-          <strong>Your Free Key</strong>
-          <span>Encrypted in Android Keystore. Zero subscription fees.</span>
+          <strong>Built-in Update Check</strong>
+          <span>Check for new releases right in Settings — updates install directly over old builds.</span>
         </div>
       </div>
     </section>
@@ -389,9 +402,9 @@
       <div class="step-glass">
         <span class="step-tag">STEP 01 &middot; DOWNLOAD</span>
         <h2>Download your assistant</h2>
-        <p>Tap <strong>Download your assistant</strong> above in Chrome. If Chrome warns <em>"File might be harmful"</em>, tap <strong>Download anyway</strong>.</p>
-        <p style="margin-bottom:4px;">SHA-256 (v1.0.7):</p>
-        <code id="apk-sha256">8aa2c49ec9754b65e1dddb36c86de37c270ace4c60d027bc5fd4b6d40d8b4bdd</code><br/>
+        <p>Tap <strong>Download your assistant</strong> above in Chrome. If updating an older build, install right over it — your Keystore key and settings stay intact.</p>
+        <p style="margin-bottom:4px;">SHA-256 (v1.0.8):</p>
+        <code id="apk-sha256">3513c144e9f6e95276a967cef3d30892da2fc9b06527ff7c976f902ae217acd5</code><br/>
         <button class="copy-btn" onclick="navigator.clipboard.writeText(document.getElementById('apk-sha256').textContent); this.textContent='Copied!';">Copy Checksum</button>
       </div>
 
@@ -417,17 +430,17 @@
 
       <div class="step-glass">
         <span class="step-tag">STEP 04 &middot; PERMISSIONS</span>
-        <h2>Mic &amp; Background Mode</h2>
+        <h2>Mic, Overlay &amp; Background</h2>
         <ul>
           <li><strong>Microphone:</strong> Choose <strong>Allow only while using this app</strong>.</li>
-          <li><strong>Background Listening:</strong> In Settings (sliders icon), tap <strong>Keep Listening After Closing App &rarr; Allow</strong>.</li>
-          <li>Say <strong>"Nova"</strong> anytime — even after closing the window!</li>
+          <li><strong>Seamless App Switching:</strong> In Settings, enable <strong>Display over other apps</strong> so 2nd/3rd apps open immediately from background.</li>
+          <li><strong>Background Listening:</strong> Tap <strong>Keep Listening After Closing App &rarr; Allow</strong>.</li>
         </ul>
       </div>
     </div>
 
     <footer>
-      <strong style="letter-spacing:0.06em;">NOVA</strong> <span style="font-weight:500;">by Arpit</span> &middot; <em>the director's space</em> &middot; <a href="privacy.html">Plain-Words Privacy Policy</a>
+      <strong style="letter-spacing:0.08em;">NOVA</strong> <span style="font-weight:500;">by Arpit</span> &middot; <em>the director's space</em> &middot; <a href="privacy.html">Plain-Words Privacy Policy</a>
     </footer>
   </div>
 </body>
