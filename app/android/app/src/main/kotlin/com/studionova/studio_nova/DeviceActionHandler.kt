@@ -2,8 +2,10 @@ package com.studionova.studio_nova
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.media.AudioManager
 import android.net.Uri
+import android.os.Build
 import android.provider.MediaStore
 import android.provider.Settings
 import org.json.JSONArray
@@ -17,8 +19,43 @@ import java.io.File
 class DeviceActionHandler(private val context: Context) {
     private val notesFile = File(context.filesDir, "nova_notes.json")
 
+    private val knownPackages = mapOf(
+        "whatsapp" to listOf("com.whatsapp", "com.whatsapp.w4b"),
+        "instagram" to listOf("com.instagram.android", "com.instagram.lite"),
+        "youtube" to listOf("com.google.android.youtube"),
+        "youtube music" to listOf("com.google.android.apps.youtube.music"),
+        "chrome" to listOf("com.android.chrome"),
+        "gmail" to listOf("com.google.android.gm"),
+        "maps" to listOf("com.google.android.apps.maps"),
+        "google maps" to listOf("com.google.android.apps.maps"),
+        "spotify" to listOf("com.spotify.music"),
+        "telegram" to listOf("org.telegram.messenger", "org.telegram.plus"),
+        "snapchat" to listOf("com.snapchat.android"),
+        "facebook" to listOf("com.facebook.katana", "com.facebook.lite"),
+        "x" to listOf("com.twitter.android"),
+        "twitter" to listOf("com.twitter.android"),
+        "photos" to listOf("com.google.android.apps.photos"),
+        "google photos" to listOf("com.google.android.apps.photos"),
+        "drive" to listOf("com.google.android.apps.docs"),
+        "google drive" to listOf("com.google.android.apps.docs"),
+        "calendar" to listOf("com.google.android.calendar"),
+        "clock" to listOf("com.google.android.deskclock"),
+        "play store" to listOf("com.android.vending"),
+        "capcut" to listOf("com.lemon.lvoverseas"),
+        "lightroom" to listOf("com.adobe.lrmobile"),
+        "vn" to listOf("com.frontrow.vlog"),
+        "discord" to listOf("com.discord"),
+        "chatgpt" to listOf("com.openai.chatgpt"),
+        "gemini" to listOf("com.google.android.apps.bard")
+    )
+
     fun openWebsite(url: String): Map<String, Any> {
-        val normalized = if (url.startsWith("http://") || url.startsWith("https://")) url else "https://$url"
+        val trimmed = url.trim()
+        val normalized = if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
+            trimmed
+        } else {
+            "https://$trimmed"
+        }
         val uri = Uri.parse(normalized)
         if (uri.scheme != "https" && uri.scheme != "http") {
             return mapOf("ok" to false, "message" to "Only http/https websites can be opened safely.")
@@ -35,31 +72,73 @@ class DeviceActionHandler(private val context: Context) {
     }
 
     fun openApp(appName: String): Map<String, Any> {
-        val query = appName.trim().lowercase()
+        val raw = appName.trim()
+        val query = raw.lowercase().replace(Regex("[^a-z0-9 ]"), " ").replace(Regex("\\s+"), " ").trim()
         if (query.isEmpty()) return mapOf("ok" to false, "message" to "No app name given.")
 
-        if (query == "settings" || query == "android settings") {
-            val intent = Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            context.startActivity(intent)
-            return mapOf("ok" to true, "message" to "Opened Android Settings.")
+        if (query == "settings" || query == "android settings" || query == "phone settings") {
+            return try {
+                val intent = Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(intent)
+                mapOf("ok" to true, "message" to "Opened Android Settings.")
+            } catch (e: Exception) {
+                mapOf("ok" to false, "message" to "Could not open Settings: ${e.message}")
+            }
         }
 
         val pm = context.packageManager
-        val mainIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        val apps = pm.queryIntentActivities(mainIntent, 0)
-        val match = apps.firstOrNull {
-            val label = it.loadLabel(pm).toString().lowercase()
-            label == query || label.contains(query)
+
+        // 1. Direct lookup via known package IDs first (fastest & avoids query filter misses)
+        val candidates = knownPackages[query]
+            ?: knownPackages.entries.firstOrNull { query.contains(it.key) || it.key.contains(query) }?.value
+            ?: emptyList()
+
+        for (pkg in candidates) {
+            val launch = pm.getLaunchIntentForPackage(pkg)
+            if (launch != null) {
+                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+                return try {
+                    context.startActivity(launch)
+                    mapOf("ok" to true, "message" to "Opened $raw ($pkg).")
+                } catch (e: Exception) {
+                    mapOf("ok" to false, "message" to "Android blocked launching $raw: ${e.message}")
+                }
+            }
         }
+
+        // 2. Launcher activity label & package scan
+        val mainIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val apps = if (Build.VERSION.SDK_INT >= 33) {
+            pm.queryIntentActivities(mainIntent, PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_ALL.toLong()))
+        } else {
+            @Suppress("DEPRECATION")
+            pm.queryIntentActivities(mainIntent, PackageManager.MATCH_ALL)
+        }
+
+        val compactQuery = query.replace(" ", "")
+        val match = apps.firstOrNull {
+            val label = it.loadLabel(pm).toString().lowercase().trim()
+            label == query || label.replace(" ", "") == compactQuery
+        } ?: apps.firstOrNull {
+            val label = it.loadLabel(pm).toString().lowercase().trim()
+            val pkg = it.activityInfo.packageName.lowercase()
+            label.contains(query) || pkg.contains(compactQuery)
+        }
+
         if (match != null) {
             val launch = pm.getLaunchIntentForPackage(match.activityInfo.packageName)
             if (launch != null) {
-                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                context.startActivity(launch)
-                return mapOf("ok" to true, "message" to "Opened ${match.loadLabel(pm)}.")
+                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+                return try {
+                    context.startActivity(launch)
+                    mapOf("ok" to true, "message" to "Opened ${match.loadLabel(pm)}.")
+                } catch (e: Exception) {
+                    mapOf("ok" to false, "message" to "Could not launch ${match.loadLabel(pm)}: ${e.message}")
+                }
             }
         }
-        return mapOf("ok" to false, "message" to "App '$appName' was not found on this phone.")
+
+        return mapOf("ok" to false, "message" to "App '$appName' was not found or is not installed on this phone.")
     }
 
     fun controlVolume(action: String, levelPercent: Int?): Map<String, Any> {
@@ -122,7 +201,6 @@ class DeviceActionHandler(private val context: Context) {
     fun searchFiles(query: String): Map<String, Any> {
         val clean = query.trim().lowercase()
         val results = ArrayList<String>()
-        // Search local app notes first
         for (note in listNotes()) {
             val t = (note["title"] as? String).orEmpty()
             val b = (note["body"] as? String).orEmpty()
@@ -130,7 +208,6 @@ class DeviceActionHandler(private val context: Context) {
                 results.add("Note: $t")
             }
         }
-        // Query MediaStore Files metadata safely (titles only)
         try {
             val projection = arrayOf(MediaStore.Files.FileColumns.DISPLAY_NAME)
             val selection = "${MediaStore.Files.FileColumns.DISPLAY_NAME} LIKE ?"

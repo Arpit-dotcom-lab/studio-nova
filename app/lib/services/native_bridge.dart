@@ -165,6 +165,29 @@ class NativeBridge {
     return (await _channel.invokeMethod<bool>('requestIgnoreBatteryOptimizations')) ?? false;
   }
 
+  Future<void> startLiveSession({String? assistantName, String? preferredModel}) async {
+    await _channel.invokeMethod('startLiveSession', {
+      'assistantName': ?assistantName,
+      'preferredModel': ?preferredModel,
+    });
+  }
+
+  Future<void> endLiveSession() async {
+    await _channel.invokeMethod('endLiveSession');
+  }
+
+  Future<void> sendLiveTextTurn(String text) async {
+    await _channel.invokeMethod('sendLiveTextTurn', {'text': text});
+  }
+
+  Future<void> resolveConfirmation(bool approved) async {
+    await _channel.invokeMethod('resolveConfirmation', {'approved': approved});
+  }
+
+  Future<void> interruptPlayback() async {
+    await _channel.invokeMethod('interruptPlayback');
+  }
+
   Map<String, dynamic> _mapResult(Map? raw) {
     if (raw == null) return {'ok': false, 'message': 'No native response.'};
     return raw.map((k, v) => MapEntry(k.toString(), v));

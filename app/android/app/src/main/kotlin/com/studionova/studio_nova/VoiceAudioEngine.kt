@@ -15,6 +15,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
 import kotlin.math.sqrt
@@ -26,17 +27,21 @@ enum class AudioMode {
 }
 
 /**
- * Duplex Android audio engine (16kHz PCM16 capture with adaptive low-volume gain,
- * offline openWakeWord inference, 24kHz PCM16 loudspeaker playback with instant barge-in flush).
+ * Low-latency duplex Android audio engine.
+ * - Captures 16kHz PCM16 with adaptive low-volume boost and echo-gating during speaker output.
+ * - Streams live chunks directly via [onLivePcmBytes] on the capture thread (zero UI thread round-trip).
+ * - Plays 24kHz PCM16 audio via [AudioTrack] with instant barge-in flush.
  */
 class VoiceAudioEngine(
     private val context: Context,
-    private val onEvent: (Map<String, Any>) -> Unit
+    private val onEvent: (Map<String, Any>) -> Unit,
+    private val onLivePcmBytes: (ByteArray) -> Unit
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val mode = AtomicReference(AudioMode.STOPPED)
     private val muted = AtomicBoolean(false)
     private val running = AtomicBoolean(false)
+    private val lastSpeakerWriteMs = AtomicLong(0L)
 
     @Volatile
     private var wakeThreshold: Float = 0.55f
@@ -81,6 +86,7 @@ class VoiceAudioEngine(
 
     fun speakCue(text: String) {
         if (!ttsReady || muted.get()) return
+        lastSpeakerWriteMs.set(System.currentTimeMillis() + 500)
         mainHandler.post {
             tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "nova_cue_${System.currentTimeMillis()}")
         }
@@ -119,11 +125,13 @@ class VoiceAudioEngine(
         if (track.playState != AudioTrack.PLAYSTATE_PLAYING) {
             track.play()
         }
+        lastSpeakerWriteMs.set(System.currentTimeMillis())
         track.write(bytes, 0, bytes.size)
     }
 
     @Synchronized
     fun flushPlayback() {
+        lastSpeakerWriteMs.set(0L)
         try {
             audioTrack?.let { track ->
                 if (track.playState == AudioTrack.PLAYSTATE_PLAYING) {
@@ -146,7 +154,6 @@ class VoiceAudioEngine(
         )
         val bufBytes = maxOf(minBuf, 1280 * 2 * 4)
 
-        // Use raw MIC source first (avoids aggressive vendor voice-gating on quiet speech)
         val rec = createAudioRecord(MediaRecorder.AudioSource.MIC, sampleRate, bufBytes)
             ?: createAudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, sampleRate, bufBytes)
 
@@ -175,7 +182,6 @@ class VoiceAudioEngine(
                 if (read <= 0) continue
                 if (muted.get()) continue
 
-                // Compute RMS and apply gentle adaptive gain boost so softer voices are heard clearly
                 var sumSq = 0.0
                 var peak = 0
                 for (i in 0 until read) {
@@ -185,8 +191,15 @@ class VoiceAudioEngine(
                     sumSq += s.toDouble() * s.toDouble()
                 }
                 val rms = sqrt(sumSq / read)
+
+                // While speaker is actively playing (and 350ms after), gate soft speaker bleed so Nova
+                // does not interrupt herself; deliberate louder speech (> 1400 RMS) still triggers barge-in.
+                val speakerActive = (System.currentTimeMillis() - lastSpeakerWriteMs.get()) < 350L
+                val isEchoBleed = speakerActive && rms < 1400.0
+
                 val gain = when {
-                    peak < 40 -> 1.0f // pure silence floor: don't amplify static
+                    isEchoBleed -> 0.0f
+                    peak < 40 -> 1.0f
                     peak < 2500 -> minOf(3.8f, 9000f / maxOf(peak, 400))
                     peak < 8000 -> 1.8f
                     else -> 1.0f
@@ -198,14 +211,14 @@ class VoiceAudioEngine(
                 }
 
                 tick++
-                if (tick % 2 == 0) {
-                    val visualLevel = ((rms * gain) / 3800.0).toFloat().coerceIn(0f, 1f)
+                if (tick % 3 == 0) {
+                    val visualLevel = if (isEchoBleed) 0.0f else ((rms * gain) / 3600.0).toFloat().coerceIn(0f, 1f)
                     onEvent(mapOf("type" to "mic_level", "level" to visualLevel.toDouble()))
                 }
 
                 when (mode.get()) {
                     AudioMode.IDLE_WAKEWORD -> {
-                        if (!wakeWordEnabled) continue
+                        if (!wakeWordEnabled || isEchoBleed) continue
                         val detector = wakeDetector ?: continue
                         val slice = if (read == boostedChunk.size) boostedChunk else boostedChunk.copyOf(read)
                         val (score, triggered) = detector.processChunk(slice, wakeThreshold)
@@ -214,6 +227,7 @@ class VoiceAudioEngine(
                         }
                     }
                     AudioMode.LIVE_STREAMING -> {
+                        // Send silence zeros during echo bleed so server VAD isn't fooled by speaker output
                         byteBuf.clear()
                         for (i in 0 until read) {
                             byteBuf.putShort(boostedChunk[i])
@@ -221,7 +235,7 @@ class VoiceAudioEngine(
                         val pcmBytes = ByteArray(read * 2)
                         byteBuf.flip()
                         byteBuf.get(pcmBytes)
-                        onEvent(mapOf("type" to "audio_chunk", "data" to pcmBytes))
+                        onLivePcmBytes(pcmBytes)
                     }
                     AudioMode.STOPPED -> Unit
                 }

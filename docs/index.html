@@ -3,123 +3,378 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Install Nova by Arpit JR for Android</title>
+  <title>Welcome to Creative Director Space — Nova by Arpit JR</title>
   <style>
+    :root {
+      --bg: #07090f;
+      --surface: rgba(17, 23, 38, 0.78);
+      --border: rgba(148, 163, 184, 0.16);
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --cyan: #38bdf8;
+      --emerald: #34d399;
+      --amber: #f59e0b;
+    }
+    * { box-sizing: border-box; }
     body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      max-width: 780px;
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      color: var(--text);
+      background:
+        radial-gradient(900px 480px at 15% -10%, rgba(56, 189, 248, 0.18), transparent 60%),
+        radial-gradient(760px 420px at 90% 5%, rgba(52, 211, 153, 0.13), transparent 55%),
+        linear-gradient(180deg, #06080d 0%, #0b101d 100%);
+      min-height: 100vh;
+      line-height: 1.6;
+    }
+    .frame {
+      max-width: 860px;
       margin: 0 auto;
-      padding: 32px 20px 64px;
-      line-height: 1.65;
-      color: #111827;
-      background: #f8fafc;
+      padding: 28px 18px 72px;
+    }
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--muted);
+      padding-bottom: 18px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 26px;
+    }
+    .tc-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(56, 189, 248, 0.1);
+      border: 1px solid rgba(56, 189, 248, 0.25);
+      color: #7dd3fc;
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+    }
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--emerald);
+      box-shadow: 0 0 10px var(--emerald);
+      animation: pulse 1.8s infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.82); }
     }
     .hero {
-      background: linear-gradient(135deg, #0f172a, #1e293b);
-      color: #f8fafc;
-      border-radius: 18px;
-      padding: 28px;
-      margin-bottom: 24px;
+      position: relative;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      padding: 36px 28px 32px;
+      backdrop-filter: blur(18px);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+      overflow: hidden;
     }
-    .btn {
-      display: inline-block;
-      background: #38bdf8;
-      color: #0f172a;
-      font-weight: 700;
-      padding: 12px 20px;
-      border-radius: 10px;
-      text-decoration: none;
-      margin-top: 12px;
+    .hero::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background: linear-gradient(125deg, rgba(56, 189, 248, 0.08), transparent 45%, rgba(52, 211, 153, 0.06));
     }
-    .step {
-      background: #ffffff;
-      border: 1px solid #e2e8f0;
+    .logo-lockup {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      margin-bottom: 14px;
+    }
+    .mark {
+      width: 52px;
+      height: 52px;
       border-radius: 14px;
-      padding: 20px 22px;
-      margin: 16px 0;
+      background: linear-gradient(135deg, #0ea5e9, #10b981);
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+      box-shadow: 0 8px 24px rgba(14, 165, 233, 0.35);
     }
-    .badge {
-      display: inline-block;
-      background: #e0f2fe;
-      color: #0369a1;
-      font-weight: 700;
-      font-size: 13px;
-      padding: 2px 10px;
+    .brand-title {
+      font-size: clamp(26px, 4.6vw, 40px);
+      line-height: 1.12;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      margin: 0;
+      background: linear-gradient(95deg, #ffffff 10%, #bae6fd 55%, #a7f3d0 95%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .app-sub {
+      margin: 10px 0 4px;
+      font-size: 20px;
+      color: #e2e8f0;
+    }
+    .app-sub strong { font-weight: 800; color: #ffffff; }
+    .app-sub span { font-weight: 500; color: #cbd5e1; }
+    .tagline {
+      margin: 0 0 18px;
+      font-style: italic;
+      color: #7dd3fc;
+      font-size: 14px;
+      letter-spacing: 0.04em;
+    }
+    .lead {
+      color: #cbd5e1;
+      max-width: 62ch;
+      margin: 0 0 24px;
+      font-size: 15.5px;
+    }
+    .cta-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 14px;
+      position: relative;
+      z-index: 1;
+    }
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      background: linear-gradient(135deg, #38bdf8, #34d399);
+      color: #06101c;
+      font-weight: 800;
+      font-size: 15.5px;
+      padding: 14px 24px;
+      border-radius: 14px;
+      text-decoration: none;
+      box-shadow: 0 12px 30px rgba(56, 189, 248, 0.28);
+      transition: transform 0.16s ease, box-shadow 0.16s ease;
+    }
+    .btn-primary:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 16px 36px rgba(56, 189, 248, 0.38);
+    }
+    .meta-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 18px;
+    }
+    .chip {
+      font-size: 12.5px;
+      color: #cbd5e1;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--border);
+      padding: 4px 10px;
+      border-radius: 8px;
+    }
+    .timeline-bar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 24px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--muted);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    .timeline-track {
+      flex: 1;
+      height: 6px;
       border-radius: 999px;
-      margin-bottom: 6px;
+      background: rgba(255, 255, 255, 0.07);
+      overflow: hidden;
+      position: relative;
     }
-    .warn {
-      background: #fef3c7;
-      border: 1px solid #f59e0b;
-      color: #78350f;
-      border-radius: 12px;
+    .timeline-fill {
+      width: 68%;
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, var(--cyan), var(--emerald));
+    }
+    .notice {
+      margin: 22px 0;
       padding: 16px 20px;
-      margin: 18px 0;
+      border-radius: 16px;
+      background: rgba(245, 158, 11, 0.1);
+      border: 1px solid rgba(245, 158, 11, 0.35);
+      color: #fde68a;
+      font-size: 14px;
+    }
+    .notice strong { color: #fef3c7; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 16px;
+      margin-top: 20px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 20px;
+    }
+    .step-num {
+      display: inline-block;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      font-weight: 700;
+      color: #38bdf8;
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid rgba(56, 189, 248, 0.25);
+      padding: 3px 10px;
+      border-radius: 999px;
+      margin-bottom: 10px;
+    }
+    .card h2 {
+      margin: 0 0 8px;
+      font-size: 17px;
+      color: #ffffff;
+    }
+    .card p, .card li {
+      color: #cbd5e1;
+      font-size: 14px;
+    }
+    .card ol, .card ul {
+      padding-left: 18px;
+      margin: 8px 0 0;
     }
     code {
-      background: #f1f5f9;
+      background: rgba(255, 255, 255, 0.08);
       padding: 2px 6px;
       border-radius: 6px;
-      font-size: 0.92em;
+      font-size: 0.88em;
+      color: #bae6fd;
+      word-break: break-all;
+    }
+    .copy-btn {
+      background: rgba(255, 255, 255, 0.08);
+      color: #e2e8f0;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 12px;
+      cursor: pointer;
+      margin-top: 8px;
+    }
+    a { color: #7dd3fc; }
+    .footer {
+      margin-top: 32px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 13px;
     }
   </style>
 </head>
 <body>
-  <div class="hero">
-    <h1><strong>Nova</strong> <span style="font-weight: 500; font-size: 0.72em;">by Arpit JR</span></h1>
-    <p style="font-style: italic; opacity: 0.9; margin-top: -8px;">the director's space</p>
-    <p>A fast, hands-free Gemini Live voice assistant with an offline wake word (<em>"Nova"</em>). Runs directly on your Android phone with your own free Gemini API key.</p>
-    <a class="btn" id="apk-download" href="https://github.com/Arpit-dotcom-lab/studio-nova/releases/latest/download/StudioNova-release.apk">Download Android APK</a>
-    <p style="font-size: 0.9em; opacity: 0.85; margin-top: 12px;">
-      Adults 18+ only &middot; Not available in the EEA, Switzerland, or UK &middot; <a href="privacy.html" style="color: #7dd3fc;">Plain-Words Privacy Policy</a>
-    </p>
-  </div>
+  <div class="frame">
+    <div class="topbar">
+      <span>CUT · VOICE · STUDIO</span>
+      <span class="tc-pill"><span class="dot"></span> LIVE BUILD · v1.0.6</span>
+    </div>
 
-  <div class="warn">
-    <strong>Before you start:</strong>
-    <ul>
-      <li>This app is for <strong>adults 18+</strong> and is <strong>not</strong> intended for the EEA, Switzerland, or UK.</li>
-      <li>Each person uses their own free Google Gemini API key. Never share sensitive personal or confidential work data on the Gemini free tier, because Google may review free-tier content.</li>
-    </ul>
-  </div>
+    <section class="hero">
+      <div class="logo-lockup">
+        <div class="mark" aria-hidden="true">
+          <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
+            <rect x="3" y="10" width="3" height="8" rx="1.5" fill="#06101c"/>
+            <rect x="8.5" y="6" width="3" height="16" rx="1.5" fill="#06101c"/>
+            <rect x="14" y="3" width="3" height="22" rx="1.5" fill="#06101c"/>
+            <rect x="19.5" y="7" width="3" height="14" rx="1.5" fill="#06101c"/>
+            <rect x="25" y="11" width="2" height="6" rx="1" fill="#06101c"/>
+          </svg>
+        </div>
+        <h1 class="brand-title">Welcome to Creative Director Space</h1>
+      </div>
 
-  <div class="step">
-    <span class="badge">Step 1</span>
-    <h2>Download the APK on your Android phone</h2>
-    <p>Tap <strong>Download Android APK</strong> above using Chrome on your Android phone. When Chrome asks <em>"File might be harmful"</em> (standard for direct APKs), tap <strong>Download anyway</strong>.</p>
-    <p>Optional SHA-256 checksum (v1.0.5): <code id="apk-sha256">4485e78908e012fe978e89a6efa2fab33e619aa218f203b1bdf4da96f4f49c6a</code></p>
-  </div>
+      <p class="app-sub"><strong>Nova</strong> <span>by Arpit JR</span></p>
+      <p class="tagline">the director's space</p>
 
-  <div class="step">
-    <span class="badge">Step 2</span>
-    <h2>Allow installation &amp; install</h2>
-    <ol>
-      <li>Tap the downloaded <code>StudioNova-release.apk</code> file.</li>
-      <li>If Android asks to allow installing from your browser, tap <strong>Settings</strong> &rarr; turn on <strong>Allow from this source</strong> &rarr; go back.</li>
-      <li>If Google Play Protect or Android shows an unverified-developer prompt, tap <strong>More details</strong> &rarr; <strong>Install anyway</strong> (or follow Android's advanced install prompt).</li>
-      <li>Tap <strong>Install</strong> and then <strong>Open</strong>.</li>
-    </ol>
-  </div>
+      <p class="lead">
+        A hands-free, low-latency Gemini Live voice assistant built for fast creative workflows.
+        Local offline <em>"Nova"</em> wake word, always-on background listening, barge-in interruption, and phone actions—powered by your own free Gemini API key.
+      </p>
 
-  <div class="step">
-    <span class="badge">Step 3</span>
-    <h2>Get &amp; paste your free Gemini API key</h2>
-    <ol>
-      <li>Inside Studio Nova, confirm you are <strong>18 or older</strong> and read the plain-words privacy notice.</li>
-      <li>On your phone or computer, open <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio (aistudio.google.com/apikey)</a> and sign in with your Google account.</li>
-      <li>Tap <strong>Create API key</strong> (keep it on the <strong>Free tier</strong> — do <em>not</em> add billing).</li>
-      <li>Copy the key and paste it into Studio Nova's guided key screen. It is encrypted on your phone and never shared.</li>
-    </ol>
-  </div>
+      <div class="cta-row">
+        <a class="btn-primary" id="apk-download" href="https://github.com/Arpit-dotcom-lab/studio-nova/releases/latest/download/StudioNova-release.apk">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+            <polyline points="7 10 12 15 17 10"/>
+            <line x1="12" y1="15" x2="12" y2="3"/>
+          </svg>
+          Download Android APK (v1.0.6)
+        </a>
+        <a href="privacy.html" style="font-weight: 600; text-decoration: none;">Plain-Words Privacy Policy &rarr;</a>
+      </div>
 
-  <div class="step">
-    <span class="badge">Step 4</span>
-    <h2>Grant permissions &amp; start talking</h2>
-    <ul>
-      <li><strong>Microphone:</strong> Tap <strong>While using the app</strong> when asked — required for local wake-word listening and voice replies.</li>
-      <li><strong>Notifications (optional):</strong> Allow if you want the background listening indicator visible.</li>
-    </ul>
-    <p>Say <strong>"Nova"</strong> (or tap the orb) and ask a question! You can interrupt mid-sentence anytime.</p>
+      <div class="meta-chips">
+        <span class="chip">Android 8.0 – 16 (arm64)</span>
+        <span class="chip">58.6 MB Signed APK</span>
+        <span class="chip">100% Local Wake Word</span>
+        <span class="chip">18+ Only · Excludes EEA / CH / UK</span>
+      </div>
+
+      <div class="timeline-bar">
+        <span>00:00:00:00</span>
+        <div class="timeline-track"><div class="timeline-fill"></div></div>
+        <span>24 FPS · READY</span>
+      </div>
+    </section>
+
+    <div class="notice">
+      <strong>Before you install:</strong> Adults <strong>18+</strong> only, and <strong>not</strong> intended for the EEA, Switzerland, or the UK.
+      Each person uses their own free Google Gemini API key. Never share passwords, banking details, or confidential client edits on Google's free tier, as Google may review free-tier inputs.
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <span class="step-num">STEP 01 · DOWNLOAD</span>
+        <h2>Get the Android APK</h2>
+        <p>Tap <strong>Download Android APK (v1.0.6)</strong> above in Chrome. If Chrome shows <em>"File might be harmful"</em>, tap <strong>Download anyway</strong>.</p>
+        <p style="margin-bottom: 4px;">SHA-256 Checksum:</p>
+        <code id="apk-sha256">5b9026991c4aaa259cd6242245a4ed60c4cd763bce27c94911a55b124d8c80e2</code>
+        <br/>
+        <button class="copy-btn" onclick="navigator.clipboard.writeText(document.getElementById('apk-sha256').textContent); this.textContent='Copied!';">Copy Checksum</button>
+      </div>
+
+      <div class="card">
+        <span class="step-num">STEP 02 · INSTALL</span>
+        <h2>Allow &amp; Install</h2>
+        <ol>
+          <li>Open the downloaded <code>StudioNova-release.apk</code>.</li>
+          <li>If prompted, tap <strong>Settings</strong> &rarr; enable <strong>Allow from this source</strong> &rarr; go back.</li>
+          <li>If Play Protect / Android asks about an unverified app, tap <strong>More details</strong> &rarr; <strong>Install anyway</strong>.</li>
+        </ol>
+      </div>
+
+      <div class="card">
+        <span class="step-num">STEP 03 · API KEY</span>
+        <h2>Add Your Free Gemini Key</h2>
+        <ol>
+          <li>Confirm <strong>18+</strong>, region notice, and privacy notice inside Nova.</li>
+          <li>Open <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener">aistudio.google.com/app/apikey</a> with a personal Gmail account.</li>
+          <li>Tap <strong>Create API key</strong> (Free tier — no billing), copy the <code>AQ....</code> or <code>AIza...</code> key, paste into Nova, and tap <strong>Verify &amp; Save Key</strong>.</li>
+        </ol>
+      </div>
+
+      <div class="card">
+        <span class="step-num">STEP 04 · PERMISSIONS</span>
+        <h2>Enable Mic &amp; Background</h2>
+        <ul>
+          <li><strong>Microphone:</strong> Choose <strong>Allow only while using this app</strong>.</li>
+          <li><strong>Background Listening:</strong> In Nova's Settings (gear icon), tap <strong>Keep Listening After Closing App &rarr; Allow</strong>.</li>
+          <li>Say <strong>"Nova"</strong>, pause cleanly after your question, or say <em>"Open Instagram"</em> / <em>"Open WhatsApp"</em>.</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="footer">
+      <strong>Nova</strong> by Arpit JR &middot; the director's space &middot; <a href="privacy.html">Privacy Policy</a>
+    </div>
   </div>
 </body>
 </html>

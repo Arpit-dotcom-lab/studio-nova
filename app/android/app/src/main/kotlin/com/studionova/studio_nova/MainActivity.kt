@@ -161,7 +161,34 @@ class MainActivity : FlutterActivity() {
                 }
                 "setMuted" -> {
                     val isMuted = call.argument<Boolean>("muted") ?: false
-                    NovaBackgroundService.instance?.audioEngine?.setMuted(isMuted)
+                    NovaBackgroundService.instance?.setMutedState(isMuted)
+                    result.success(true)
+                }
+                "startLiveSession" -> {
+                    val assistantName = call.argument<String>("assistantName")
+                    val preferredModel = call.argument<String>("preferredModel")
+                    ensureServiceStarted()
+                    Handler(Looper.getMainLooper()).postDelayed({
+                        NovaBackgroundService.instance?.startLiveSession(assistantName, preferredModel)
+                    }, 120)
+                    result.success(true)
+                }
+                "endLiveSession" -> {
+                    NovaBackgroundService.instance?.endLiveSession(restartIdle = true)
+                    result.success(true)
+                }
+                "sendLiveTextTurn" -> {
+                    val text = call.argument<String>("text").orEmpty()
+                    NovaBackgroundService.instance?.sendLiveTextTurn(text)
+                    result.success(true)
+                }
+                "resolveConfirmation" -> {
+                    val approved = call.argument<Boolean>("approved") ?: false
+                    NovaBackgroundService.instance?.resolvePendingConfirmation(approved)
+                    result.success(true)
+                }
+                "interruptPlayback" -> {
+                    NovaBackgroundService.instance?.interruptPlayback()
                     result.success(true)
                 }
                 "setWakeThreshold" -> {
