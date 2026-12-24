@@ -49,8 +49,10 @@ class AppSettings {
     this.privacyAccepted = false,
     this.onboardingCompleted = false,
     this.wakeWordEnabled = true,
-    this.wakeThreshold = 0.78,
+    this.wakeThreshold = 0.72,
     this.muted = false,
+    this.preferredLiveModel = 'gemini-4-live',
+    this.preferredHelperModel = 'gemini-3.8-flash',
     this.latencyHistory = const [],
   });
 
@@ -62,6 +64,8 @@ class AppSettings {
   final bool wakeWordEnabled;
   final double wakeThreshold;
   final bool muted;
+  final String preferredLiveModel;
+  final String preferredHelperModel;
   final List<LatencyRecord> latencyHistory;
 
   bool get isNovaWakeModelActive =>
@@ -82,6 +86,8 @@ class AppSettings {
     bool? wakeWordEnabled,
     double? wakeThreshold,
     bool? muted,
+    String? preferredLiveModel,
+    String? preferredHelperModel,
     List<LatencyRecord>? latencyHistory,
   }) {
     return AppSettings(
@@ -93,6 +99,8 @@ class AppSettings {
       wakeWordEnabled: wakeWordEnabled ?? this.wakeWordEnabled,
       wakeThreshold: wakeThreshold ?? this.wakeThreshold,
       muted: muted ?? this.muted,
+      preferredLiveModel: preferredLiveModel ?? this.preferredLiveModel,
+      preferredHelperModel: preferredHelperModel ?? this.preferredHelperModel,
       latencyHistory: latencyHistory ?? this.latencyHistory,
     );
   }
@@ -106,6 +114,8 @@ class AppSettings {
         'wakeWordEnabled': wakeWordEnabled,
         'wakeThreshold': wakeThreshold,
         'muted': muted,
+        'preferredLiveModel': preferredLiveModel,
+        'preferredHelperModel': preferredHelperModel,
         'latencyHistory': latencyHistory.map((e) => e.toJson()).toList(),
       };
 
@@ -125,8 +135,14 @@ class AppSettings {
         privacyAccepted: map['privacyAccepted'] as bool? ?? false,
         onboardingCompleted: map['onboardingCompleted'] as bool? ?? false,
         wakeWordEnabled: map['wakeWordEnabled'] as bool? ?? true,
-        wakeThreshold: (map['wakeThreshold'] as num?)?.toDouble() ?? 0.78,
+        wakeThreshold: (map['wakeThreshold'] as num?)?.toDouble() ?? 0.72,
         muted: map['muted'] as bool? ?? false,
+        preferredLiveModel: (map['preferredLiveModel'] as String?)?.trim().isNotEmpty == true
+            ? (map['preferredLiveModel'] as String).trim()
+            : 'gemini-4-live',
+        preferredHelperModel: (map['preferredHelperModel'] as String?)?.trim().isNotEmpty == true
+            ? (map['preferredHelperModel'] as String).trim()
+            : 'gemini-3.8-flash',
         latencyHistory: historyRaw
             .whereType<Map<String, dynamic>>()
             .map(LatencyRecord.fromJson)

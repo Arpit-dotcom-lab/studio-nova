@@ -150,7 +150,7 @@ class VoiceAudioEngine(private val context: Context) {
         )
         val bufBytes = maxOf(minBuf, 1280 * 2 * 4)
         val rec = AudioRecord(
-            MediaRecorder.AudioSource.VOICE_COMMUNICATION,
+            MediaRecorder.AudioSource.VOICE_RECOGNITION,
             sampleRate,
             AudioFormat.CHANNEL_IN_MONO,
             AudioFormat.ENCODING_PCM_16BIT,
@@ -175,10 +175,22 @@ class VoiceAudioEngine(private val context: Context) {
         captureThread = thread(start = true, name = "NovaAudioCapture") {
             val shortChunk = ShortArray(1280) // 80ms @ 16kHz
             val byteBuf = ByteBuffer.allocate(shortChunk.size * 2).order(ByteOrder.LITTLE_ENDIAN)
+            var tick = 0
             while (running.get()) {
                 val read = rec.read(shortChunk, 0, shortChunk.size)
                 if (read <= 0) continue
                 if (muted.get()) continue
+
+                tick++
+                if (tick % 3 == 0) {
+                    var sumAbs = 0L
+                    for (i in 0 until read) {
+                        val v = shortChunk[i].toInt()
+                        sumAbs += if (v < 0) -v else v
+                    }
+                    val level = (sumAbs.toFloat() / (read * 6000f)).coerceIn(0f, 1f)
+                    emitEvent(mapOf("type" to "mic_level", "level" to level.toDouble()))
+                }
 
                 when (mode.get()) {
                     AudioMode.IDLE_WAKEWORD -> {
@@ -220,7 +232,7 @@ class VoiceAudioEngine(private val context: Context) {
         val track = AudioTrack.Builder()
             .setAudioAttributes(
                 AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                     .build()
             )

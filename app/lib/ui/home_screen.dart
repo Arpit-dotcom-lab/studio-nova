@@ -35,11 +35,14 @@ class _HomeScreenState extends State<HomeScreen> {
   late GeminiLiveClient _liveClient;
 
   AssistantState _state = AssistantState.idleWakeWord;
-  String _statusLine = 'Waiting for "Nova" (offline)...';
+  String _statusLine = 'Listening locally for "Nova"...';
   String? _lastTranscript;
   String? _lastError;
+  double _micLevel = 0.0;
   PendingConfirmation? _pendingConfirm;
   StreamSubscription<Map<String, dynamic>>? _audioSub;
+  final TextEditingController _textController = TextEditingController();
+  bool _sendingText = false;
 
   @override
   void initState() {
@@ -50,19 +53,24 @@ class _HomeScreenState extends State<HomeScreen> {
       smartRouter: widget.smartRouter,
     );
 
-    _liveClient.onStateChanged = (st) {
+    _liveClient.onStateChanged = (st) async {
       if (!mounted) return;
       setState(() {
         _state = st;
         _statusLine = switch (st) {
           AssistantState.idleWakeWord => 'Listening locally for "${_settings.assistantName}"...',
           AssistantState.listening => 'Listening live (speak or interrupt anytime)...',
-          AssistantState.thinking => 'Thinking...',
+          AssistantState.thinking => 'Connecting / Thinking...',
           AssistantState.speaking => 'Speaking...',
           AssistantState.muted => 'Muted (microphone paused)',
-          AssistantState.error => 'Connection issue',
+          AssistantState.error => 'Tap orb to retry',
         };
       });
+      if ((st == AssistantState.idleWakeWord || st == AssistantState.error) &&
+          !_settings.muted &&
+          _settings.isNovaWakeModelActive) {
+        await widget.bridge.startIdleWakeWord();
+      }
     };
     _liveClient.onTranscript = (txt) {
       if (mounted) setState(() => _lastTranscript = txt);
@@ -87,6 +95,10 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _initAudioMode() async {
+    final granted = await widget.bridge.hasMicPermission();
+    if (!granted) {
+      await widget.bridge.requestPermissions();
+    }
     await widget.bridge.setWakeThreshold(_settings.wakeThreshold);
     await widget.bridge.setWakeWordEnabled(_settings.isNovaWakeModelActive);
     await widget.bridge.setMuted(_settings.muted);
@@ -99,13 +111,31 @@ class _HomeScreenState extends State<HomeScreen> {
     }
     if (_settings.isNovaWakeModelActive) {
       await widget.bridge.startIdleWakeWord();
+      if (mounted) {
+        setState(() {
+          _state = AssistantState.idleWakeWord;
+          _statusLine = 'Listening locally for "${_settings.assistantName}"...';
+        });
+      }
     }
   }
 
   Future<void> _onNativeAudioEvent(Map<String, dynamic> event) async {
     final type = event['type'] as String?;
+    if (type == 'ws_open' || type == 'ws_message' || type == 'ws_closed' || type == 'ws_error') {
+      _liveClient.handleNativeEvent(event);
+      return;
+    }
+    if (type == 'mic_level') {
+      final lvl = (event['level'] as num?)?.toDouble() ?? 0.0;
+      if (mounted) setState(() => _micLevel = lvl);
+      return;
+    }
     if (type == 'wake_word') {
-      await _startLiveSession();
+      if (!_liveClient.isConnected && _state != AssistantState.thinking) {
+        await widget.bridge.speakCue('Yes?');
+        await _startLiveSession();
+      }
     } else if (type == 'audio_chunk') {
       final data = event['data'];
       if (data is Uint8List) {
@@ -125,11 +155,82 @@ class _HomeScreenState extends State<HomeScreen> {
       setState(() => _lastError = 'No Gemini API key found. Add it in Settings.');
       return;
     }
-    setState(() => _lastError = null);
-    await _liveClient.connect(apiKey: key, assistantName: _settings.assistantName);
+    setState(() {
+      _lastError = null;
+      _state = AssistantState.thinking;
+      _statusLine = 'Connecting to Gemini Live...';
+    });
+    await _liveClient.connect(
+      apiKey: key,
+      assistantName: _settings.assistantName,
+      modelId: _settings.preferredLiveModel,
+    );
     if (_liveClient.isConnected) {
       _liveClient.markUserTurnStart();
       await widget.bridge.startLiveStreaming();
+    } else if (!_settings.muted && _settings.isNovaWakeModelActive) {
+      await widget.bridge.startIdleWakeWord();
+    }
+  }
+
+  Future<void> _sendQuickText() async {
+    final prompt = _textController.text.trim();
+    if (prompt.isEmpty || _sendingText) return;
+    _textController.clear();
+
+    if (_liveClient.isConnected) {
+      _liveClient.sendTextTurn(prompt);
+      return;
+    }
+
+    final key = await widget.bridge.loadApiKey();
+    if (key == null || key.isEmpty) {
+      setState(() => _lastError = 'No Gemini API key found. Add it in Settings.');
+      return;
+    }
+    setState(() {
+      _sendingText = true;
+      _lastError = null;
+      _state = AssistantState.thinking;
+      _statusLine = 'Thinking via ${_settings.preferredHelperModel}...';
+    });
+    widget.smartRouter.beginNewTurn();
+    final res = await widget.smartRouter.runComplexTask(
+      apiKey: key,
+      taskPrompt: prompt,
+      userLanguageHint: 'same language as user',
+    );
+    if (!mounted) return;
+    setState(() {
+      _sendingText = false;
+      if (res.ok) {
+        _lastTranscript = res.text;
+        _state = AssistantState.idleWakeWord;
+        _statusLine = _settings.isNovaWakeModelActive
+            ? 'Listening locally for "${_settings.assistantName}"...'
+            : 'Tap orb to talk';
+      } else {
+        _lastError = res.text;
+        _state = AssistantState.error;
+        _statusLine = 'Tap orb to retry';
+      }
+    });
+    if (res.ok) {
+      await widget.bridge.speakCue(res.text);
+      final updatedList = [
+        ..._settings.latencyHistory,
+        LatencyRecord(
+          timestampIso: DateTime.now().toUtc().toIso8601String(),
+          routeType: 'smart_helper',
+          firstAudioMs: res.durationMs,
+          helperMs: res.durationMs,
+        ),
+      ];
+      final trimmed = updatedList.length > 30 ? updatedList.sublist(updatedList.length - 30) : updatedList;
+      final next = _settings.copyWith(latencyHistory: trimmed);
+      setState(() => _settings = next);
+      await widget.bridge.saveSettingsJson(next.toJsonString());
+      widget.onSettingsChanged(next);
     }
   }
 
@@ -166,21 +267,17 @@ class _HomeScreenState extends State<HomeScreen> {
       await widget.bridge.stopAudio();
       setState(() {
         _state = AssistantState.muted;
+        _micLevel = 0.0;
         _statusLine = 'Muted (microphone paused)';
       });
     } else {
       await _initAudioMode();
-      setState(() {
-        _state = AssistantState.idleWakeWord;
-        _statusLine = _settings.isNovaWakeModelActive
-            ? 'Listening locally for "${_settings.assistantName}"...'
-            : 'Tap the orb to talk to ${_settings.assistantName}';
-      });
     }
   }
 
   @override
   void dispose() {
+    _textController.dispose();
     _audioSub?.cancel();
     _liveClient.disconnect();
     widget.bridge.stopAudio();
@@ -194,6 +291,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final latestMs = _settings.latencyHistory.isNotEmpty
         ? _settings.latencyHistory.last.firstAudioMs
         : null;
+    final orbSize = 164.0 + (_settings.muted ? 0.0 : _micLevel * 22.0);
 
     return Scaffold(
       appBar: AppBar(
@@ -256,7 +354,7 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
           child: Column(
             children: [
               Text(_statusLine, textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleMedium),
@@ -264,7 +362,6 @@ class _HomeScreenState extends State<HomeScreen> {
               GestureDetector(
                 onTap: () async {
                   if (_state == AssistantState.speaking) {
-                    // Tap during speech triggers immediate barge-in interruption
                     await widget.bridge.flushPlayback();
                     _liveClient.markUserTurnStart();
                   } else if (isLive) {
@@ -274,9 +371,9 @@ class _HomeScreenState extends State<HomeScreen> {
                   }
                 },
                 child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 250),
-                  width: 170,
-                  height: 170,
+                  duration: const Duration(milliseconds: 140),
+                  width: orbSize,
+                  height: orbSize,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     color: switch (_state) {
@@ -292,16 +389,27 @@ class _HomeScreenState extends State<HomeScreen> {
                     _settings.muted
                         ? Icons.mic_off
                         : (isLive ? Icons.graphic_eq : Icons.mic),
-                    size: 64,
+                    size: 62,
                     color: scheme.onPrimaryContainer,
                   ),
                 ),
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: 14),
               Text(
                 isLive ? 'Tap orb to interrupt or sleep' : 'Say "${_settings.assistantName}" or tap orb',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
+              if (!_settings.muted) ...[
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: 140,
+                  child: LinearProgressIndicator(
+                    value: _micLevel,
+                    minHeight: 4,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ),
+              ],
               const Spacer(),
               if (_pendingConfirm != null)
                 Card(
@@ -340,19 +448,47 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ),
               if (_lastTranscript != null)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: Text(_lastTranscript!, maxLines: 3, overflow: TextOverflow.ellipsis),
+                Container(
+                  width: double.infinity,
+                  margin: const EdgeInsets.only(bottom: 8),
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: scheme.surfaceContainerHigh,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(_lastTranscript!, maxLines: 4, overflow: TextOverflow.ellipsis),
                 ),
               if (_lastError != null)
                 Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
+                  padding: const EdgeInsets.only(bottom: 8),
                   child: Text(
                     _lastError!,
                     style: TextStyle(color: scheme.error),
                     textAlign: TextAlign.center,
                   ),
                 ),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _textController,
+                      textInputAction: TextInputAction.send,
+                      onSubmitted: (_) => _sendQuickText(),
+                      decoration: const InputDecoration(
+                        hintText: 'Or type a quick question...',
+                        isDense: true,
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  IconButton.filledTonal(
+                    onPressed: _sendingText ? null : _sendQuickText,
+                    icon: const Icon(Icons.send),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                 children: [

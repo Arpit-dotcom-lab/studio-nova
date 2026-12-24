@@ -13,26 +13,32 @@ typedef WebSocketConnectFn = Future<WebSocket> Function(
   Map<String, dynamic>? headers,
 });
 
-/// Connects directly to Gemini 4 Live over WebSocket (v1beta BidiGenerateContent),
-/// handling audio streaming, barge-in interruption, SmartRouter delegation, and safe device actions.
+/// Connects directly to Gemini Live over WebSocket (v1beta BidiGenerateContent),
+/// using Android's native OkHttp WebSocket on mobile and handling streaming audio,
+/// barge-in interruption, SmartRouter delegation, and safe device actions.
 class GeminiLiveClient {
   GeminiLiveClient({
     required this._bridge,
     required this._smartRouter,
-    WebSocketConnectFn? wsConnect,
-  }) : _wsConnect = wsConnect ?? WebSocket.connect;
+    this._wsConnect,
+  });
 
   static const String liveModelId = 'gemini-4-live';
 
   final NativeBridge _bridge;
   final SmartRouter _smartRouter;
-  final WebSocketConnectFn _wsConnect;
+  final WebSocketConnectFn? _wsConnect;
 
   WebSocket? _ws;
   StreamSubscription? _wsSub;
+  Completer<void>? _openCompleter;
   Completer<void>? _setupCompleter;
+  bool _nativeConnected = false;
+  int _connCounter = 0;
+  int _activeConnId = -1;
 
-  bool get isConnected => _ws != null && _ws!.readyState == WebSocket.open;
+  bool get isConnected =>
+      _nativeConnected || (_ws != null && _ws!.readyState == WebSocket.open);
 
   String? _apiKey;
   String _assistantName = 'Nova';
@@ -49,6 +55,54 @@ class GeminiLiveClient {
 
   PendingConfirmation? _pendingConfirmation;
 
+  bool get _useNativeAndroidWs => _wsConnect == null && Platform.isAndroid;
+
+  /// Forward WebSocket events from NativeBridge.audioEvents on Android.
+  void handleNativeEvent(Map<String, dynamic> event) {
+    final type = event['type'] as String?;
+    final connId = (event['connId'] as num?)?.toInt();
+    if (connId != null && connId != _activeConnId) return;
+
+    switch (type) {
+      case 'ws_open':
+        _nativeConnected = true;
+        if (_openCompleter != null && !_openCompleter!.isCompleted) {
+          _openCompleter!.complete();
+        }
+      case 'ws_message':
+        final text = event['text'] as String?;
+        if (text != null) {
+          _handleServerRaw(text);
+        }
+      case 'ws_closed':
+        final code = (event['code'] as num?)?.toInt() ?? 1000;
+        final reason = (event['reason'] as String? ?? '').trim();
+        _nativeConnected = false;
+        final errMsg = reason.isNotEmpty
+            ? 'Live session closed ($code): $reason'
+            : 'Live session closed ($code)';
+        _failPendingSetup(errMsg);
+        if (_setupCompleter == null) {
+          onStateChanged?.call(AssistantState.idleWakeWord);
+        }
+      case 'ws_error':
+        final msg = (event['message'] as String? ?? 'WebSocket connection error').trim();
+        _nativeConnected = false;
+        _failPendingSetup(msg);
+        onError?.call(SafetyGuard.redactSecrets(msg));
+        onStateChanged?.call(AssistantState.error);
+    }
+  }
+
+  void _failPendingSetup(String reason) {
+    if (_openCompleter != null && !_openCompleter!.isCompleted) {
+      _openCompleter!.completeError(StateError(reason));
+    }
+    if (_setupCompleter != null && !_setupCompleter!.isCompleted) {
+      _setupCompleter!.completeError(StateError(reason));
+    }
+  }
+
   Future<void> connect({
     required String apiKey,
     required String assistantName,
@@ -57,64 +111,125 @@ class GeminiLiveClient {
     await disconnect();
     _apiKey = apiKey.trim();
     _assistantName = assistantName.trim().isEmpty ? 'Nova' : assistantName.trim();
-    final activeLiveModel = (modelId != null && modelId.trim().isNotEmpty)
-        ? modelId.trim()
-        : _smartRouter.selectedLiveModel;
 
+    final candidates = <String>{
+      if (modelId != null && modelId.trim().isNotEmpty) modelId.trim(),
+      _smartRouter.selectedLiveModel,
+      'gemini-4-live',
+      'gemini-live-1',
+      'gemini-live-2.5-flash-native-audio',
+    }.toList();
+
+    onStateChanged?.call(AssistantState.thinking);
+
+    String? lastError;
+    for (final candidate in candidates) {
+      try {
+        await _attemptConnect(candidate, _apiKey!);
+        return;
+      } on SocketException {
+        lastError = 'No internet connection. Check Wi-Fi or mobile data.';
+        break;
+      } on TimeoutException {
+        lastError = 'Timed out connecting to Gemini Live ($candidate).';
+      } catch (e) {
+        lastError = SafetyGuard.redactSecrets(e.toString().replaceFirst('Bad state: ', ''));
+      }
+      await disconnect();
+    }
+
+    onError?.call(lastError ?? 'Could not connect to Gemini Live.');
+    onStateChanged?.call(AssistantState.error);
+  }
+
+  Future<void> _attemptConnect(String activeLiveModel, String key) async {
     const baseUrl =
         'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent';
 
-    onStateChanged?.call(AssistantState.thinking);
-    _setupCompleter = Completer<void>();
+    if (_useNativeAndroidWs) {
+      final authVariants = <Map<String, dynamic>>[
+        {'url': baseUrl, 'headers': {'x-goog-api-key': key}},
+        {'url': '$baseUrl?key=${Uri.encodeQueryComponent(key)}', 'headers': <String, String>{}},
+        if (key.startsWith('AQ.'))
+          {'url': '$baseUrl?access_token=${Uri.encodeQueryComponent(key)}', 'headers': <String, String>{}},
+      ];
 
-    try {
-      final ws = await _connectWithAuthFallback(baseUrl, _apiKey!);
-      _ws = ws;
-      _wsSub = ws.listen(
-        _handleServerRaw,
-        onError: (err) {
-          onError?.call('Live voice connection error. Please check your internet and try again.');
-          onStateChanged?.call(AssistantState.error);
-        },
-        onDone: () {
-          if (_ws != null) {
-            _ws = null;
-          }
-        },
-      );
-
-      final setupPayload = _buildSetupMessage(_assistantName, activeLiveModel);
-      ws.add(jsonEncode(setupPayload));
-      await _setupCompleter!.future.timeout(const Duration(seconds: 10));
-      onStateChanged?.call(AssistantState.listening);
-    } on TimeoutException {
-      await disconnect();
-      onError?.call('Timed out connecting to Gemini Live. Check your internet connection.');
-      onStateChanged?.call(AssistantState.error);
-    } on SocketException {
-      await disconnect();
-      onError?.call('No internet connection. Wake word still works offline, and voice replies need internet.');
-      onStateChanged?.call(AssistantState.error);
-    } catch (e) {
-      await disconnect();
-      onError?.call('Could not connect to Gemini Live. Verify your Gemini API key and network.');
-      onStateChanged?.call(AssistantState.error);
+      Object? lastErr;
+      for (final variant in authVariants) {
+        try {
+          _activeConnId = ++_connCounter;
+          _openCompleter = Completer<void>();
+          _setupCompleter = Completer<void>();
+          await _bridge.wsConnect(
+            connId: _activeConnId,
+            url: variant['url'] as String,
+            headers: variant['headers'] as Map<String, String>,
+          );
+          await _openCompleter!.future.timeout(const Duration(seconds: 12));
+          final setupPayload = _buildSetupMessage(_assistantName, activeLiveModel);
+          final sent = await _bridge.wsSend(jsonEncode(setupPayload));
+          if (!sent) throw StateError('Failed to send Live setup');
+          await _setupCompleter!.future.timeout(const Duration(seconds: 10));
+          _setupCompleter = null;
+          onStateChanged?.call(AssistantState.listening);
+          return;
+        } catch (e) {
+          lastErr = e;
+          await _bridge.wsDisconnect();
+          _nativeConnected = false;
+        }
+      }
+      if (lastErr != null) throw lastErr;
+      return;
     }
+
+    _setupCompleter = Completer<void>();
+    final ws = await _connectDartWsWithFallback(baseUrl, key);
+    _ws = ws;
+    _wsSub = ws.listen(
+      _handleServerRaw,
+      onError: (err) {
+        _failPendingSetup('Live voice connection error.');
+        onError?.call('Live voice connection error. Please check your internet and try again.');
+        onStateChanged?.call(AssistantState.error);
+      },
+      onDone: () {
+        final code = ws.closeCode;
+        final reason = (ws.closeReason ?? '').trim();
+        _ws = null;
+        _failPendingSetup(
+          reason.isNotEmpty ? 'Closed ($code): $reason' : 'Closed ($code)',
+        );
+      },
+    );
+
+    final setupPayload = _buildSetupMessage(_assistantName, activeLiveModel);
+    ws.add(jsonEncode(setupPayload));
+    await _setupCompleter!.future.timeout(const Duration(seconds: 10));
+    _setupCompleter = null;
+    onStateChanged?.call(AssistantState.listening);
   }
 
   Future<void> disconnect() async {
+    _activeConnId = -1;
+    _nativeConnected = false;
+    _openCompleter = null;
+    _setupCompleter = null;
+    if (_useNativeAndroidWs) {
+      await _bridge.wsDisconnect();
+    }
     await _wsSub?.cancel();
     _wsSub = null;
     try {
       await _ws?.close();
     } catch (_) {}
     _ws = null;
-    _setupCompleter = null;
   }
 
-  Future<WebSocket> _connectWithAuthFallback(String baseUrl, String key) async {
+  Future<WebSocket> _connectDartWsWithFallback(String baseUrl, String key) async {
+    final connectFn = _wsConnect ?? WebSocket.connect;
     try {
-      return await _wsConnect(
+      return await connectFn(
         baseUrl,
         headers: {'x-goog-api-key': key},
       ).timeout(const Duration(seconds: 12));
@@ -126,15 +241,27 @@ class GeminiLiveClient {
       final encoded = Uri.encodeQueryComponent(key);
       if (key.startsWith('AQ.')) {
         try {
-          return await _wsConnect('$baseUrl?key=$encoded')
+          return await connectFn('$baseUrl?key=$encoded')
               .timeout(const Duration(seconds: 12));
         } catch (_) {
-          return await _wsConnect('$baseUrl?access_token=$encoded')
+          return await connectFn('$baseUrl?access_token=$encoded')
               .timeout(const Duration(seconds: 12));
         }
       }
-      return await _wsConnect('$baseUrl?key=$encoded')
+      return await connectFn('$baseUrl?key=$encoded')
           .timeout(const Duration(seconds: 12));
+    }
+  }
+
+  void _sendPayload(Map<String, dynamic> payload) {
+    final encoded = jsonEncode(payload);
+    if (_useNativeAndroidWs && _nativeConnected) {
+      _bridge.wsSend(encoded);
+      return;
+    }
+    final ws = _ws;
+    if (ws != null && ws.readyState == WebSocket.open) {
+      ws.add(encoded);
     }
   }
 
@@ -147,12 +274,11 @@ class GeminiLiveClient {
   }
 
   void sendAudioChunk(Uint8List pcm16Bytes) {
-    final ws = _ws;
-    if (ws == null || ws.readyState != WebSocket.open || pcm16Bytes.isEmpty) return;
+    if (!isConnected || pcm16Bytes.isEmpty) return;
     if (_turnStopwatch == null) {
       markUserTurnStart();
     }
-    final msg = {
+    _sendPayload({
       'realtimeInput': {
         'mediaChunks': [
           {
@@ -161,16 +287,14 @@ class GeminiLiveClient {
           }
         ]
       }
-    };
-    ws.add(jsonEncode(msg));
+    });
   }
 
   void sendTextTurn(String text) {
-    final ws = _ws;
-    if (ws == null || ws.readyState != WebSocket.open) return;
+    if (!isConnected) return;
     markUserTurnStart();
     onStateChanged?.call(AssistantState.thinking);
-    final msg = {
+    _sendPayload({
       'clientContent': {
         'turns': [
           {
@@ -182,8 +306,7 @@ class GeminiLiveClient {
         ],
         'turnComplete': true,
       }
-    };
-    ws.add(jsonEncode(msg));
+    });
   }
 
   Future<void> resolvePendingConfirmation(bool approved) async {
@@ -219,7 +342,7 @@ class GeminiLiveClient {
       }
 
       if (data.containsKey('goAway')) {
-        onError?.call('Session closing soon — tap the mic to reconnect cleanly.');
+        onError?.call('Session closing soon — tap the orb to reconnect cleanly.');
         return;
       }
 
@@ -236,7 +359,6 @@ class GeminiLiveClient {
       if (data.containsKey('serverContent')) {
         final sc = data['serverContent'] as Map<String, dynamic>;
 
-        // Barge-in interruption: stop speaker playback immediately!
         if (sc['interrupted'] == true) {
           await _bridge.flushPlayback();
           markUserTurnStart();
@@ -278,7 +400,7 @@ class GeminiLiveClient {
           onStateChanged?.call(AssistantState.listening);
         }
       }
-    } catch (e) {
+    } catch (_) {
       onError?.call('Unexpected response from Gemini Live.');
     }
   }
@@ -291,7 +413,6 @@ class GeminiLiveClient {
     if (name == 'ask_specialist_helper') {
       _currentTurnRoute = 'smart_helper';
       onStateChanged?.call(AssistantState.thinking);
-      // Immediate spoken cue per user requirement
       await _bridge.speakCue('Checking, Director');
 
       final key = _apiKey;
@@ -308,9 +429,7 @@ class GeminiLiveClient {
       );
       _currentTurnHelperMs = result.durationMs;
 
-      if (result.rateLimited) {
-        onError?.call(result.text);
-      } else if (result.networkError) {
+      if (result.rateLimited || result.networkError) {
         onError?.call(result.text);
       }
       _sendToolResponse(callId, {
@@ -322,7 +441,6 @@ class GeminiLiveClient {
       return;
     }
 
-    // Safety confirmation gate before deleting, sending, buying, installing, or terminal execution
     if (SafetyGuard.requiresConfirmation(name, args)) {
       final summary = 'Confirm action "$name" with ${jsonEncode(args)}';
       _pendingConfirmation = PendingConfirmation(
@@ -377,9 +495,8 @@ class GeminiLiveClient {
   }
 
   void _sendToolResponse(String callId, Map<String, dynamic> output) {
-    final ws = _ws;
-    if (ws == null || ws.readyState != WebSocket.open) return;
-    final msg = {
+    if (!isConnected) return;
+    _sendPayload({
       'toolResponse': {
         'functionResponses': [
           {
@@ -388,8 +505,7 @@ class GeminiLiveClient {
           }
         ]
       }
-    };
-    ws.add(jsonEncode(msg));
+    });
   }
 
   Map<String, dynamic> _buildSetupMessage(String assistantName, String activeLiveModel) {

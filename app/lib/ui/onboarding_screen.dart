@@ -111,6 +111,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       regionConfirmed: _outsideRestrictedRegion,
       privacyAccepted: _privacyAccepted,
       onboardingCompleted: true,
+      preferredLiveModel: widget.smartRouter.selectedLiveModel,
+      preferredHelperModel: widget.smartRouter.selectedHelperModel,
     );
     await widget.bridge.saveSettingsJson(updated.toJsonString());
     widget.onCompleted(updated);

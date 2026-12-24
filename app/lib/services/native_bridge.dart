@@ -129,6 +129,26 @@ class NativeBridge {
     return _mapResult(res);
   }
 
+  Future<void> wsConnect({
+    required int connId,
+    required String url,
+    Map<String, String> headers = const {},
+  }) async {
+    await _channel.invokeMethod('wsConnect', {
+      'connId': connId,
+      'url': url,
+      'headers': headers,
+    });
+  }
+
+  Future<bool> wsSend(String text) async {
+    return (await _channel.invokeMethod<bool>('wsSend', {'text': text})) ?? false;
+  }
+
+  Future<void> wsDisconnect() async {
+    await _channel.invokeMethod('wsDisconnect');
+  }
+
   Map<String, dynamic> _mapResult(Map? raw) {
     if (raw == null) return {'ok': false, 'message': 'No native response.'};
     return raw.map((k, v) => MapEntry(k.toString(), v));

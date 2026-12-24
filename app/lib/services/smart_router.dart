@@ -206,19 +206,31 @@ class SmartRouter {
   void _discoverBestModels(String jsonBody) {
     try {
       final decoded = jsonDecode(jsonBody) as Map<String, dynamic>;
-      final models = (decoded['models'] as List<dynamic>? ?? const [])
+      final rawModels = (decoded['models'] as List<dynamic>? ?? const [])
           .whereType<Map<String, dynamic>>()
-          .map((m) => (m['name'] as String? ?? '').replaceFirst('models/', ''))
-          .where((name) => name.isNotEmpty)
-          .toSet();
-      if (models.isEmpty) return;
+          .toList();
+      if (rawModels.isEmpty) return;
+
+      final allNames = <String>{};
+      final bidiModels = <String>{};
+      for (final m in rawModels) {
+        final name = (m['name'] as String? ?? '').replaceFirst('models/', '');
+        if (name.isEmpty) continue;
+        allNames.add(name);
+        final methods = (m['supportedGenerationMethods'] as List<dynamic>? ?? const [])
+            .map((e) => e.toString())
+            .toSet();
+        if (methods.contains('bidiGenerateContent')) {
+          bidiModels.add(name);
+        }
+      }
 
       for (final candidate in const [
         'gemini-3.8-flash',
         'gemini-3-flash-preview',
         'gemini-2.5-flash',
       ]) {
-        if (models.contains(candidate)) {
+        if (allNames.contains(candidate)) {
           _selectedHelperModel = candidate;
           break;
         }
@@ -226,13 +238,19 @@ class SmartRouter {
 
       for (final candidate in const [
         'gemini-4-live',
-        'gemini-live-2.5-flash-native-audio',
         'gemini-live-1',
+        'gemini-live-2.5-flash-native-audio',
+        'gemini-live-duplex-1',
+        'gemini-2.5-flash-native-audio-preview-12-2025',
+        'gemini-2.0-flash-live-001',
       ]) {
-        if (models.contains(candidate)) {
+        if (bidiModels.contains(candidate) || allNames.contains(candidate)) {
           _selectedLiveModel = candidate;
-          break;
+          return;
         }
+      }
+      if (bidiModels.isNotEmpty) {
+        _selectedLiveModel = bidiModels.first;
       }
     } catch (_) {}
   }

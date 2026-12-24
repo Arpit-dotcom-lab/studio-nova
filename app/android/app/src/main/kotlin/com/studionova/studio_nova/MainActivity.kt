@@ -27,21 +27,30 @@ class MainActivity : FlutterActivity() {
     private lateinit var keystore: KeystoreHelper
     private lateinit var actions: DeviceActionHandler
     private lateinit var audioEngine: VoiceAudioEngine
+    private lateinit var wsManager: LiveWebSocketManager
     private var pendingPermResult: MethodChannel.Result? = null
+    @Volatile
+    private var sharedEventSink: EventChannel.EventSink? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         keystore = KeystoreHelper(this)
         actions = DeviceActionHandler(this)
         audioEngine = VoiceAudioEngine(this)
+        val mainHandler = Handler(Looper.getMainLooper())
+        wsManager = LiveWebSocketManager { evt ->
+            mainHandler.post { sharedEventSink?.success(evt) }
+        }
 
         EventChannel(flutterEngine.dartExecutor.binaryMessenger, eventChannelName).setStreamHandler(
             object : EventChannel.StreamHandler {
                 override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                    sharedEventSink = events
                     audioEngine.setEventSink(events)
                 }
 
                 override fun onCancel(arguments: Any?) {
+                    sharedEventSink = null
                     audioEngine.setEventSink(null)
                 }
             }
@@ -168,6 +177,21 @@ class MainActivity : FlutterActivity() {
                     val timeoutMs = call.argument<Int>("timeoutMs") ?: 20000
                     performHttpRequest(method, url, headers, body, timeoutMs, result)
                 }
+                "wsConnect" -> {
+                    val connId = call.argument<Int>("connId") ?: 0
+                    val url = call.argument<String>("url").orEmpty()
+                    val headers = call.argument<Map<String, String>>("headers") ?: emptyMap()
+                    wsManager.connect(connId, url, headers)
+                    result.success(true)
+                }
+                "wsSend" -> {
+                    val text = call.argument<String>("text").orEmpty()
+                    result.success(wsManager.send(text))
+                }
+                "wsDisconnect" -> {
+                    wsManager.disconnect()
+                    result.success(true)
+                }
                 else -> result.notImplemented()
             }
         }
@@ -241,6 +265,9 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        if (::wsManager.isInitialized) {
+            wsManager.disconnect()
+        }
         if (::audioEngine.isInitialized) {
             audioEngine.destroy()
         }

@@ -60,6 +60,7 @@ kotlin {
 
 dependencies {
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.32.0")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
 }
 
 flutter {
