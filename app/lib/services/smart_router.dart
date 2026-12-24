@@ -149,7 +149,7 @@ $taskPrompt
   }) async {
     final sw = Stopwatch()..start();
     final uri = Uri.parse(
-      'https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=${Uri.encodeQueryComponent(apiKey.trim())}',
+      'https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent',
     );
     final payload = <String, dynamic>{
       'contents': [
@@ -172,7 +172,10 @@ $taskPrompt
     try {
       final resp = await _httpPost(
         uri,
-        {'Content-Type': 'application/json'},
+        {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': apiKey.trim(),
+        },
         jsonEncode(payload),
       );
       sw.stop();
@@ -218,7 +221,8 @@ $taskPrompt
       if (resp.statusCode == 400 || resp.statusCode == 401 || resp.statusCode == 403) {
         return SmartHelperResult(
           ok: false,
-          text: 'Your Gemini API key was rejected or this feature is not available on the free tier (${resp.statusCode}).',
+          text:
+              'Your Gemini API key was rejected (${resp.statusCode}). If you just created an AQ. key, wait ~30 seconds and tap Verify again.',
           modelUsed: model,
           durationMs: sw.elapsedMilliseconds,
         );

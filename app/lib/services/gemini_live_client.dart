@@ -8,7 +8,10 @@ import 'native_bridge.dart';
 import 'safety_guard.dart';
 import 'smart_router.dart';
 
-typedef WebSocketConnectFn = Future<WebSocket> Function(String url);
+typedef WebSocketConnectFn = Future<WebSocket> Function(
+  String url, {
+  Map<String, dynamic>? headers,
+});
 
 /// Connects directly to Gemini 4 Live over WebSocket (v1beta BidiGenerateContent),
 /// handling audio streaming, barge-in interruption, SmartRouter delegation, and safe device actions.
@@ -54,14 +57,14 @@ class GeminiLiveClient {
     _apiKey = apiKey.trim();
     _assistantName = assistantName.trim().isEmpty ? 'Nova' : assistantName.trim();
 
-    final url =
-        'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=${Uri.encodeQueryComponent(_apiKey!)}';
+    const baseUrl =
+        'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent';
 
     onStateChanged?.call(AssistantState.thinking);
     _setupCompleter = Completer<void>();
 
     try {
-      final ws = await _wsConnect(url).timeout(const Duration(seconds: 12));
+      final ws = await _connectWithAuthFallback(baseUrl, _apiKey!);
       _ws = ws;
       _wsSub = ws.listen(
         _handleServerRaw,
@@ -103,6 +106,32 @@ class GeminiLiveClient {
     } catch (_) {}
     _ws = null;
     _setupCompleter = null;
+  }
+
+  Future<WebSocket> _connectWithAuthFallback(String baseUrl, String key) async {
+    try {
+      return await _wsConnect(
+        baseUrl,
+        headers: {'x-goog-api-key': key},
+      ).timeout(const Duration(seconds: 12));
+    } on SocketException {
+      rethrow;
+    } on TimeoutException {
+      rethrow;
+    } catch (_) {
+      final encoded = Uri.encodeQueryComponent(key);
+      if (key.startsWith('AQ.')) {
+        try {
+          return await _wsConnect('$baseUrl?key=$encoded')
+              .timeout(const Duration(seconds: 12));
+        } catch (_) {
+          return await _wsConnect('$baseUrl?access_token=$encoded')
+              .timeout(const Duration(seconds: 12));
+        }
+      }
+      return await _wsConnect('$baseUrl?key=$encoded')
+          .timeout(const Duration(seconds: 12));
+    }
   }
 
   void markUserTurnStart() {

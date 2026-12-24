@@ -315,7 +315,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             autocorrect: false,
             enableSuggestions: false,
             decoration: const InputDecoration(
-              labelText: 'Gemini API Key (AIza...)',
+              labelText: 'Gemini API Key (AIza... or AQ....)',
               border: OutlineInputBorder(),
             ),
           ),

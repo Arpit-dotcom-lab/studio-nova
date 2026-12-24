@@ -215,7 +215,7 @@ Studio Nova Diagnostic Report
             controller: _newKeyController,
             obscureText: true,
             decoration: const InputDecoration(
-              labelText: 'Replace Gemini API Key (AIza...)',
+              labelText: 'Replace Gemini API Key (AIza... or AQ....)',
               border: OutlineInputBorder(),
             ),
           ),

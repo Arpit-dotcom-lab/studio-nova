@@ -1,6 +1,6 @@
 /// Safety guardrails for risky actions, prompt-injection isolation, and secret redaction.
 class SafetyGuard {
-  static final RegExp _apiKeyRegex = RegExp(r'AIza[0-9A-Za-z\-_]{20,}');
+  static final RegExp _apiKeyRegex = RegExp(r'(?:AIza[0-9A-Za-z\-_]{20,}|AQ\.[0-9A-Za-z\-_.]{16,})');
   static final RegExp _controlTagRegex = RegExp(
     r'<\s*/?\s*(system|assistant|developer|tool_call|untrusted_data|instruction)[^>]*>',
     caseSensitive: false,
@@ -69,15 +69,17 @@ class SafetyGuard {
     return text.replaceAll(_apiKeyRegex, '[REDACTED_GEMINI_API_KEY]');
   }
 
-  /// Validates basic format of a user-entered Gemini API key without making network calls.
+  /// Validates basic format of a user-entered Gemini API key (AIza... or AQ....) without making network calls.
   static String? validateApiKeyFormat(String raw) {
     final key = raw.trim();
     if (key.isEmpty) return 'Please paste your Gemini API key.';
-    if (key.length < 25 || !key.startsWith('AIza')) {
-      return 'That does not look like a valid Gemini API key (it usually starts with "AIza").';
-    }
     if (key.contains(RegExp(r'\s'))) {
       return 'API keys cannot contain spaces or line breaks.';
+    }
+    final isLegacyKey = key.startsWith('AIza') && key.length >= 25;
+    final isAqKey = key.startsWith('AQ.') && key.length >= 20;
+    if (!isLegacyKey && !isAqKey) {
+      return 'That does not look like a valid Gemini API key (it usually starts with "AIza" or "AQ.").';
     }
     return null;
   }

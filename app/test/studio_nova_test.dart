@@ -85,17 +85,20 @@ void main() {
       expect(wrapped, isNot(contains('<system>')));
     });
 
-    test('redacts Gemini API keys from diagnostic text', () {
-      const sample = 'Error using key AIzaSyD1234567890ABCDEFGHIJKLMNOPQRSTU in call';
+    test('redacts Gemini API keys (AIza and AQ.) from diagnostic text', () {
+      const sample =
+          'Error using AIzaSyD1234567890ABCDEFGHIJKLMNOPQRSTU and AQ.AB8xyz1234567890ABCDEFGH';
       final clean = SafetyGuard.redactSecrets(sample);
       expect(clean, isNot(contains('AIzaSyD')));
+      expect(clean, isNot(contains('AQ.AB8')));
       expect(clean, contains('[REDACTED_GEMINI_API_KEY]'));
     });
 
-    test('validates Gemini API key format', () {
+    test('validates Gemini API key format for AIza and AQ. keys', () {
       expect(SafetyGuard.validateApiKeyFormat(''), isNotNull);
       expect(SafetyGuard.validateApiKeyFormat('bad_key'), isNotNull);
       expect(SafetyGuard.validateApiKeyFormat('AIzaSyD1234567890ABCDEFGHIJKLMN'), isNull);
+      expect(SafetyGuard.validateApiKeyFormat('AQ.AB8xyz1234567890ABCDEFGH'), isNull);
     });
   });
 
@@ -249,7 +252,10 @@ void main() {
       final client = GeminiLiveClient(
         bridge: bridge,
         smartRouter: router,
-        wsConnect: (_) => WebSocket.connect('ws://127.0.0.1:${server.port}/live'),
+        wsConnect: (_, {headers}) => WebSocket.connect(
+          'ws://127.0.0.1:${server.port}/live',
+          headers: headers?.map((k, v) => MapEntry(k, v)),
+        ),
       );
 
       final latencies = <LatencyRecord>[];
