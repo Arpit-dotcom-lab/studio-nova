@@ -1,10 +1,15 @@
 package com.studionova.studio_nova
 
 import android.Manifest
+import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
+import android.provider.Settings
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import io.flutter.embedding.android.FlutterActivity
@@ -26,32 +31,41 @@ class MainActivity : FlutterActivity() {
 
     private lateinit var keystore: KeystoreHelper
     private lateinit var actions: DeviceActionHandler
-    private lateinit var audioEngine: VoiceAudioEngine
-    private lateinit var wsManager: LiveWebSocketManager
     private var pendingPermResult: MethodChannel.Result? = null
-    @Volatile
-    private var sharedEventSink: EventChannel.EventSink? = null
+
+    private fun hasRecordAudio(): Boolean =
+        ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
+
+    private fun ensureServiceStarted(): NovaBackgroundService? {
+        if (!hasRecordAudio()) return null
+        if (NovaBackgroundService.instance == null) {
+            val intent = Intent(this, NovaBackgroundService::class.java)
+                .setAction(NovaBackgroundService.ACTION_START)
+            ContextCompat.startForegroundService(this, intent)
+        }
+        return NovaBackgroundService.instance
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         keystore = KeystoreHelper(this)
         actions = DeviceActionHandler(this)
-        audioEngine = VoiceAudioEngine(this)
-        val mainHandler = Handler(Looper.getMainLooper())
-        wsManager = LiveWebSocketManager { evt ->
-            mainHandler.post { sharedEventSink?.success(evt) }
+
+        if (hasRecordAudio()) {
+            ensureServiceStarted()
         }
 
         EventChannel(flutterEngine.dartExecutor.binaryMessenger, eventChannelName).setStreamHandler(
             object : EventChannel.StreamHandler {
                 override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
-                    sharedEventSink = events
-                    audioEngine.setEventSink(events)
+                    NovaBackgroundService.uiEventSink = { evt ->
+                        events?.success(evt)
+                    }
                 }
 
                 override fun onCancel(arguments: Any?) {
-                    sharedEventSink = null
-                    audioEngine.setEventSink(null)
+                    NovaBackgroundService.uiEventSink = null
                 }
             }
         )
@@ -76,21 +90,18 @@ class MainActivity : FlutterActivity() {
                     result.success(json)
                 }
                 "deleteAllData" -> {
-                    audioEngine.stopAll()
+                    startService(
+                        Intent(this, NovaBackgroundService::class.java)
+                            .setAction(NovaBackgroundService.ACTION_STOP_SERVICE)
+                    )
                     keystore.clearAll()
                     actions.clearNotes()
                     result.success(true)
                 }
-                "hasMicPermission" -> {
-                    val granted = ContextCompat.checkSelfPermission(
-                        this,
-                        Manifest.permission.RECORD_AUDIO
-                    ) == PackageManager.PERMISSION_GRANTED
-                    result.success(granted)
-                }
+                "hasMicPermission" -> result.success(hasRecordAudio())
                 "requestPermissions" -> {
                     val needed = ArrayList<String>()
-                    if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                    if (!hasRecordAudio()) {
                         needed.add(Manifest.permission.RECORD_AUDIO)
                     }
                     if (Build.VERSION.SDK_INT >= 33 &&
@@ -99,51 +110,82 @@ class MainActivity : FlutterActivity() {
                         needed.add(Manifest.permission.POST_NOTIFICATIONS)
                     }
                     if (needed.isEmpty()) {
+                        ensureServiceStarted()
                         result.success(true)
                     } else {
                         pendingPermResult = result
                         ActivityCompat.requestPermissions(this, needed.toTypedArray(), permRequestCode)
                     }
                 }
+                "startBackgroundService" -> {
+                    ensureServiceStarted()
+                    result.success(hasRecordAudio())
+                }
+                "stopBackgroundService" -> {
+                    startService(
+                        Intent(this, NovaBackgroundService::class.java)
+                            .setAction(NovaBackgroundService.ACTION_STOP_SERVICE)
+                    )
+                    result.success(true)
+                }
+                "isIgnoringBatteryOptimizations" -> {
+                    val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+                    result.success(pm.isIgnoringBatteryOptimizations(packageName))
+                }
+                "requestIgnoreBatteryOptimizations" -> {
+                    try {
+                        val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                            data = Uri.parse("package:$packageName")
+                        }
+                        startActivity(intent)
+                        result.success(true)
+                    } catch (_: Exception) {
+                        result.success(false)
+                    }
+                }
                 "startIdleWakeWord" -> {
-                    audioEngine.startIdleWakeWord()
+                    ensureServiceStarted()
+                    Handler(Looper.getMainLooper()).postDelayed({
+                        NovaBackgroundService.instance?.audioEngine?.startIdleWakeWord()
+                    }, 120)
                     result.success(true)
                 }
                 "startLiveStreaming" -> {
-                    audioEngine.startLiveStreaming()
+                    ensureServiceStarted()
+                    NovaBackgroundService.instance?.audioEngine?.startLiveStreaming()
                     result.success(true)
                 }
                 "stopAudio" -> {
-                    audioEngine.stopAll()
+                    NovaBackgroundService.instance?.audioEngine?.stopAll()
                     result.success(true)
                 }
                 "setMuted" -> {
                     val isMuted = call.argument<Boolean>("muted") ?: false
-                    audioEngine.setMuted(isMuted)
+                    NovaBackgroundService.instance?.audioEngine?.setMuted(isMuted)
                     result.success(true)
                 }
                 "setWakeThreshold" -> {
-                    val t = call.argument<Double>("threshold") ?: 0.78
-                    audioEngine.setWakeThreshold(t.toFloat())
+                    val t = call.argument<Double>("threshold") ?: 0.55
+                    NovaBackgroundService.instance?.audioEngine?.setWakeThreshold(t.toFloat())
                     result.success(true)
                 }
                 "setWakeWordEnabled" -> {
                     val enabled = call.argument<Boolean>("enabled") ?: true
-                    audioEngine.setWakeWordEnabled(enabled)
+                    NovaBackgroundService.instance?.audioEngine?.setWakeWordEnabled(enabled)
                     result.success(true)
                 }
                 "playPcm24k" -> {
                     val bytes = call.argument<ByteArray>("data") ?: ByteArray(0)
-                    audioEngine.playPcm24k(bytes)
+                    NovaBackgroundService.instance?.audioEngine?.playPcm24k(bytes)
                     result.success(true)
                 }
                 "flushPlayback" -> {
-                    audioEngine.flushPlayback()
+                    NovaBackgroundService.instance?.audioEngine?.flushPlayback()
                     result.success(true)
                 }
                 "speakCue" -> {
                     val text = call.argument<String>("text") ?: "Checking, Director"
-                    audioEngine.speakCue(text)
+                    NovaBackgroundService.instance?.audioEngine?.speakCue(text)
                     result.success(true)
                 }
                 "openWebsite" -> {
@@ -181,15 +223,17 @@ class MainActivity : FlutterActivity() {
                     val connId = call.argument<Int>("connId") ?: 0
                     val url = call.argument<String>("url").orEmpty()
                     val headers = call.argument<Map<String, String>>("headers") ?: emptyMap()
-                    wsManager.connect(connId, url, headers)
+                    ensureServiceStarted()
+                    NovaBackgroundService.instance?.wsManager?.connect(connId, url, headers)
                     result.success(true)
                 }
                 "wsSend" -> {
                     val text = call.argument<String>("text").orEmpty()
-                    result.success(wsManager.send(text))
+                    val ok = NovaBackgroundService.instance?.wsManager?.send(text) ?: false
+                    result.success(ok)
                 }
                 "wsDisconnect" -> {
-                    wsManager.disconnect()
+                    NovaBackgroundService.instance?.wsManager?.disconnect()
                     result.success(true)
                 }
                 else -> result.notImplemented()
@@ -204,10 +248,10 @@ class MainActivity : FlutterActivity() {
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == permRequestCode) {
-            val micGranted = ContextCompat.checkSelfPermission(
-                this,
-                Manifest.permission.RECORD_AUDIO
-            ) == PackageManager.PERMISSION_GRANTED
+            val micGranted = hasRecordAudio()
+            if (micGranted) {
+                ensureServiceStarted()
+            }
             pendingPermResult?.success(micGranted)
             pendingPermResult = null
         }
@@ -246,11 +290,11 @@ class MainActivity : FlutterActivity() {
                 mainHandler.post {
                     result.success(mapOf("statusCode" to code, "body" to respBody))
                 }
-            } catch (e: SocketTimeoutException) {
+            } catch (_: SocketTimeoutException) {
                 mainHandler.post {
                     result.success(mapOf("statusCode" to -2, "error" to "timeout"))
                 }
-            } catch (e: UnknownHostException) {
+            } catch (_: UnknownHostException) {
                 mainHandler.post {
                     result.success(mapOf("statusCode" to -1, "error" to "network"))
                 }
@@ -265,12 +309,8 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
-        if (::wsManager.isInitialized) {
-            wsManager.disconnect()
-        }
-        if (::audioEngine.isInitialized) {
-            audioEngine.destroy()
-        }
+        // Detach UI callback only; keep NovaBackgroundService listening in the background!
+        NovaBackgroundService.uiEventSink = null
         super.onDestroy()
     }
 }

@@ -280,12 +280,10 @@ class GeminiLiveClient {
     }
     _sendPayload({
       'realtimeInput': {
-        'mediaChunks': [
-          {
-            'mimeType': 'audio/pcm;rate=16000',
-            'data': base64Encode(pcm16Bytes),
-          }
-        ]
+        'audio': {
+          'mimeType': 'audio/pcm;rate=16000',
+          'data': base64Encode(pcm16Bytes),
+        }
       }
     });
   }
@@ -518,6 +516,13 @@ class GeminiLiveClient {
             'voiceConfig': {
               'prebuiltVoiceConfig': {'voiceName': 'Puck'}
             }
+          }
+        },
+        'realtimeInputConfig': {
+          'automaticActivityDetection': {
+            'startOfSpeechSensitivity': 'START_SENSITIVITY_HIGH',
+            'endOfSpeechSensitivity': 'END_SENSITIVITY_HIGH',
+            'silenceDurationMs': 650,
           }
         },
         'systemInstruction': {

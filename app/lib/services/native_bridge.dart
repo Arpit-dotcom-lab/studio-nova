@@ -149,6 +149,22 @@ class NativeBridge {
     await _channel.invokeMethod('wsDisconnect');
   }
 
+  Future<bool> startBackgroundService() async {
+    return (await _channel.invokeMethod<bool>('startBackgroundService')) ?? false;
+  }
+
+  Future<void> stopBackgroundService() async {
+    await _channel.invokeMethod('stopBackgroundService');
+  }
+
+  Future<bool> isIgnoringBatteryOptimizations() async {
+    return (await _channel.invokeMethod<bool>('isIgnoringBatteryOptimizations')) ?? false;
+  }
+
+  Future<bool> requestIgnoreBatteryOptimizations() async {
+    return (await _channel.invokeMethod<bool>('requestIgnoreBatteryOptimizations')) ?? false;
+  }
+
   Map<String, dynamic> _mapResult(Map? raw) {
     if (raw == null) return {'ok': false, 'message': 'No native response.'};
     return raw.map((k, v) => MapEntry(k.toString(), v));

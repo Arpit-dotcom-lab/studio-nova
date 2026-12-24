@@ -200,13 +200,40 @@ Studio Nova Diagnostic Report
           ),
           ListTile(
             title: Text('Wake Sensitivity Threshold (${_current.wakeThreshold.toStringAsFixed(2)})'),
-            subtitle: Slider(
-              value: _current.wakeThreshold,
-              min: 0.45,
-              max: 0.95,
-              divisions: 10,
-              onChanged: (v) => _save(_current.copyWith(wakeThreshold: v)),
+            subtitle: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Slider(
+                  value: _current.wakeThreshold.clamp(0.30, 0.90),
+                  min: 0.30,
+                  max: 0.90,
+                  divisions: 12,
+                  onChanged: (v) => _save(_current.copyWith(wakeThreshold: v)),
+                ),
+                const Text('Lower = easier to wake at softer volume; Higher = fewer false triggers.'),
+              ],
             ),
+          ),
+          ListTile(
+            leading: const Icon(Icons.battery_saver_outlined),
+            title: const Text('Keep Listening After Closing App'),
+            subtitle: const Text('Allow background battery usage so Nova stays awake when closed.'),
+            trailing: OutlinedButton(
+              onPressed: () => widget.bridge.requestIgnoreBatteryOptimizations(),
+              child: const Text('Allow'),
+            ),
+          ),
+          ListTile(
+            leading: const Icon(Icons.stop_circle_outlined),
+            title: const Text('Stop Background Service'),
+            subtitle: const Text('Pause background notification & microphone until reopened.'),
+            onTap: () async {
+              final messenger = ScaffoldMessenger.of(context);
+              await widget.bridge.stopBackgroundService();
+              messenger.showSnackBar(
+                const SnackBar(content: Text('Background listening stopped.')),
+              );
+            },
           ),
           const Divider(height: 32),
           Text('Gemini API Key (Android Keystore)', style: Theme.of(context).textTheme.titleMedium),

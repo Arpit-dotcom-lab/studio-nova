@@ -10,11 +10,11 @@
 | **Local Wake Word (`nova.onnx`)** | 21 macOS synthetic voices (`105` positive + `136` hard-negative WAVs), unseen validation split (`21` pos / `28` neg + 5s noise) | **PASS** — Threshold `0.8`: `95.2%` recall (`20/21`), `3.6%` false positives (`1/28`), ambient noise max `0.0018`, median positive score `0.993`. |
 | **Static Analysis (`flutter analyze`)** | Full Dart analyzer across `lib/` and `test/` | **PASS** — `0` issues found. |
 | **Unit & Widget Tests (`flutter test`)** | `10` automated tests (`SafetyGuard` for `AIza` & `AQ.` keys, `SmartRouter` `/v1beta/models` discovery + single-helper + fallback, `GeminiLiveClient` over local WebSocket server, `OnboardingScreen` 18+ & region gate) | **PASS** — `10/10` tests passed (`0` skipped). |
-| **Signed Release APK (`v1.0.4`)** | `flutter build apk --release` + `apksigner verify --print-certs` + `aapt2 dump badging` | **PASS** — Built `dist/StudioNova-release.apk` (`161.7 MB`), `Nova by Arpit JR`, `minSdk=26`, `targetSdk=36` (Android 16), signed with `studio_nova_release` SHA-256 `2c:3b:ad:6a:2d:21:80:8d:d3:8c:a2:1f:53:ec:bf:e1:0c:ba:50:9f:f1:08:99:96:69:07:0c:98:a6:32:be:40`, APK SHA-256 `2d8937a7240fc20174647747fcbc42d64fe00febcabc252aa9adbcf9c10be591`. |
+| **Signed Release APK (`v1.0.5`)** | `flutter build apk --release` + `apksigner verify --print-certs` + `aapt2 dump badging` | **PASS** — Built `dist/StudioNova-release.apk` (`161.8 MB`), `Nova by Arpit JR`, `minSdk=26`, `targetSdk=36` (Android 16), signed with `studio_nova_release` SHA-256 `2c:3b:ad:6a:2d:21:80:8d:d3:8c:a2:1f:53:ec:bf:e1:0c:ba:50:9f:f1:08:99:96:69:07:0c:98:a6:32:be:40`, APK SHA-256 `9f6cc0345c8a9ddb1c9bdd77aa6f6d670e0a933c242474b4cb02c5ede127fc06`. |
 
 ## 2. Average Response Time
 - **In-app measurement:** Implemented (`LatencyRecord` tracks `firstAudioMs` and `helperMs` for every live turn and displays average latency in **Settings**).
-- **Live Gemini API / Real-Phone Average:** *Pending user spoken test* — requires installing `StudioNova-release.apk` on a real Android phone with your own Gemini API key (per Rule 5 & Part 4, no API key is bundled in code).
+- **Real-Phone Observed Latency (v1.0.4 test):** `410 ms` first-audio response observed on Gemini Live (typed turn). Spoken voice streaming updated to `realtimeInput.audio` + `automaticActivityDetection` in `v1.0.5` for live voice testing.
 
 ## 3. Mac, Windows & iPhone Readiness
 - **Prepared:** Shared Dart core (`lib/`), privacy policy, onboarding, and `Info.plist` microphone descriptions (`ios/Runner/Info.plist`, `macos/Runner/Info.plist`) with no Siri Shortcut integration.

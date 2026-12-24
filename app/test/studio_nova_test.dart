@@ -290,6 +290,16 @@ void main() {
       await serverReady.future;
 
       expect(receivedByServer.first['setup']['model'], equals('models/gemini-4-live'));
+      expect(
+        receivedByServer.first['setup']['realtimeInputConfig']['automaticActivityDetection']
+            ['startOfSpeechSensitivity'],
+        equals('START_SENSITIVITY_HIGH'),
+      );
+
+      // Verify sendAudioChunk uses realtimeInput.audio (current v1beta format)
+      client.sendAudioChunk(Uint8List.fromList([0, 1, 2, 3]));
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(receivedByServer.last['realtimeInput']['audio']['mimeType'], equals('audio/pcm;rate=16000'));
 
       // 1. Trigger smart helper tool call
       client.markUserTurnStart();

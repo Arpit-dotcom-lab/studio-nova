@@ -95,9 +95,12 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _initAudioMode() async {
-    final granted = await widget.bridge.hasMicPermission();
+    var granted = await widget.bridge.hasMicPermission();
     if (!granted) {
-      await widget.bridge.requestPermissions();
+      granted = await widget.bridge.requestPermissions();
+    }
+    if (granted) {
+      await widget.bridge.startBackgroundService();
     }
     await widget.bridge.setWakeThreshold(_settings.wakeThreshold);
     await widget.bridge.setWakeWordEnabled(_settings.isNovaWakeModelActive);
@@ -114,7 +117,7 @@ class _HomeScreenState extends State<HomeScreen> {
       if (mounted) {
         setState(() {
           _state = AssistantState.idleWakeWord;
-          _statusLine = 'Listening locally for "${_settings.assistantName}"...';
+          _statusLine = 'Listening in background for "${_settings.assistantName}"...';
         });
       }
     }
@@ -124,6 +127,21 @@ class _HomeScreenState extends State<HomeScreen> {
     final type = event['type'] as String?;
     if (type == 'ws_open' || type == 'ws_message' || type == 'ws_closed' || type == 'ws_error') {
       _liveClient.handleNativeEvent(event);
+      return;
+    }
+    if (type == 'mute_changed') {
+      final isMuted = event['muted'] as bool? ?? false;
+      final next = _settings.copyWith(muted: isMuted);
+      if (mounted) {
+        setState(() {
+          _settings = next;
+          _state = isMuted ? AssistantState.muted : AssistantState.idleWakeWord;
+          _statusLine = isMuted
+              ? 'Muted (microphone paused)'
+              : 'Listening in background for "${_settings.assistantName}"...';
+        });
+      }
+      widget.onSettingsChanged(next);
       return;
     }
     if (type == 'mic_level') {
@@ -280,7 +298,10 @@ class _HomeScreenState extends State<HomeScreen> {
     _textController.dispose();
     _audioSub?.cancel();
     _liveClient.disconnect();
-    widget.bridge.stopAudio();
+    // Keep NovaBackgroundService running when user closes the window!
+    if (!_settings.muted && _settings.isNovaWakeModelActive) {
+      widget.bridge.startIdleWakeWord();
+    }
     super.dispose();
   }
 

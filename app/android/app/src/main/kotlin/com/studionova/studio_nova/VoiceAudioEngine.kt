@@ -4,22 +4,20 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFormat
-import android.media.AudioManager
 import android.media.AudioRecord
 import android.media.AudioTrack
 import android.media.MediaRecorder
 import android.media.audiofx.AcousticEchoCanceler
-import android.media.audiofx.NoiseSuppressor
 import android.os.Handler
 import android.os.Looper
 import android.speech.tts.TextToSpeech
-import io.flutter.plugin.common.EventChannel
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
+import kotlin.math.sqrt
 
 enum class AudioMode {
     STOPPED,
@@ -28,29 +26,28 @@ enum class AudioMode {
 }
 
 /**
- * Manages duplex Android audio capture (16kHz PCM16), offline openWakeWord inference,
- * 24kHz PCM16 streaming playback with instant barge-in flush, and local TTS cues.
+ * Duplex Android audio engine (16kHz PCM16 capture with adaptive low-volume gain,
+ * offline openWakeWord inference, 24kHz PCM16 loudspeaker playback with instant barge-in flush).
  */
-class VoiceAudioEngine(private val context: Context) {
+class VoiceAudioEngine(
+    private val context: Context,
+    private val onEvent: (Map<String, Any>) -> Unit
+) {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val mode = AtomicReference(AudioMode.STOPPED)
     private val muted = AtomicBoolean(false)
     private val running = AtomicBoolean(false)
 
     @Volatile
-    private var wakeThreshold: Float = 0.78f
+    private var wakeThreshold: Float = 0.55f
 
     @Volatile
     private var wakeWordEnabled: Boolean = true
-
-    @Volatile
-    private var eventSink: EventChannel.EventSink? = null
 
     private var wakeDetector: WakeWordDetector? = null
     private var captureThread: Thread? = null
     private var audioRecord: AudioRecord? = null
     private var aec: AcousticEchoCanceler? = null
-    private var ns: NoiseSuppressor? = null
     private var audioTrack: AudioTrack? = null
     private var tts: TextToSpeech? = null
     private var ttsReady = false
@@ -64,12 +61,11 @@ class VoiceAudioEngine(private val context: Context) {
         }
     }
 
-    fun setEventSink(sink: EventChannel.EventSink?) {
-        eventSink = sink
-    }
+    fun getMode(): AudioMode = mode.get()
+    fun isMuted(): Boolean = muted.get()
 
     fun setWakeThreshold(threshold: Float) {
-        wakeThreshold = threshold.coerceIn(0.35f, 0.98f)
+        wakeThreshold = threshold.coerceIn(0.30f, 0.95f)
     }
 
     fun setWakeWordEnabled(enabled: Boolean) {
@@ -149,23 +145,19 @@ class VoiceAudioEngine(private val context: Context) {
             AudioFormat.ENCODING_PCM_16BIT
         )
         val bufBytes = maxOf(minBuf, 1280 * 2 * 4)
-        val rec = AudioRecord(
-            MediaRecorder.AudioSource.VOICE_RECOGNITION,
-            sampleRate,
-            AudioFormat.CHANNEL_IN_MONO,
-            AudioFormat.ENCODING_PCM_16BIT,
-            bufBytes
-        )
-        if (rec.state != AudioRecord.STATE_INITIALIZED) {
-            emitEvent(mapOf("type" to "error", "message" to "Microphone initialization failed."))
-            rec.release()
+
+        // Use raw MIC source first (avoids aggressive vendor voice-gating on quiet speech)
+        val rec = createAudioRecord(MediaRecorder.AudioSource.MIC, sampleRate, bufBytes)
+            ?: createAudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, sampleRate, bufBytes)
+
+        if (rec == null || rec.state != AudioRecord.STATE_INITIALIZED) {
+            onEvent(mapOf("type" to "error", "message" to "Microphone initialization failed."))
+            rec?.release()
             return
         }
+
         if (AcousticEchoCanceler.isAvailable()) {
             aec = AcousticEchoCanceler.create(rec.audioSessionId)?.apply { enabled = true }
-        }
-        if (NoiseSuppressor.isAvailable()) {
-            ns = NoiseSuppressor.create(rec.audioSessionId)?.apply { enabled = true }
         }
 
         audioRecord = rec
@@ -174,47 +166,85 @@ class VoiceAudioEngine(private val context: Context) {
 
         captureThread = thread(start = true, name = "NovaAudioCapture") {
             val shortChunk = ShortArray(1280) // 80ms @ 16kHz
+            val boostedChunk = ShortArray(1280)
             val byteBuf = ByteBuffer.allocate(shortChunk.size * 2).order(ByteOrder.LITTLE_ENDIAN)
             var tick = 0
+
             while (running.get()) {
                 val read = rec.read(shortChunk, 0, shortChunk.size)
                 if (read <= 0) continue
                 if (muted.get()) continue
 
+                // Compute RMS and apply gentle adaptive gain boost so softer voices are heard clearly
+                var sumSq = 0.0
+                var peak = 0
+                for (i in 0 until read) {
+                    val s = shortChunk[i].toInt()
+                    val abs = if (s < 0) -s else s
+                    if (abs > peak) peak = abs
+                    sumSq += s.toDouble() * s.toDouble()
+                }
+                val rms = sqrt(sumSq / read)
+                val gain = when {
+                    peak < 40 -> 1.0f // pure silence floor: don't amplify static
+                    peak < 2500 -> minOf(3.8f, 9000f / maxOf(peak, 400))
+                    peak < 8000 -> 1.8f
+                    else -> 1.0f
+                }
+
+                for (i in 0 until read) {
+                    val scaled = (shortChunk[i] * gain).toInt()
+                    boostedChunk[i] = scaled.coerceIn(-32767, 32767).toShort()
+                }
+
                 tick++
-                if (tick % 3 == 0) {
-                    var sumAbs = 0L
-                    for (i in 0 until read) {
-                        val v = shortChunk[i].toInt()
-                        sumAbs += if (v < 0) -v else v
-                    }
-                    val level = (sumAbs.toFloat() / (read * 6000f)).coerceIn(0f, 1f)
-                    emitEvent(mapOf("type" to "mic_level", "level" to level.toDouble()))
+                if (tick % 2 == 0) {
+                    val visualLevel = ((rms * gain) / 3800.0).toFloat().coerceIn(0f, 1f)
+                    onEvent(mapOf("type" to "mic_level", "level" to visualLevel.toDouble()))
                 }
 
                 when (mode.get()) {
                     AudioMode.IDLE_WAKEWORD -> {
                         if (!wakeWordEnabled) continue
                         val detector = wakeDetector ?: continue
-                        val slice = if (read == shortChunk.size) shortChunk else shortChunk.copyOf(read)
+                        val slice = if (read == boostedChunk.size) boostedChunk else boostedChunk.copyOf(read)
                         val (score, triggered) = detector.processChunk(slice, wakeThreshold)
                         if (triggered) {
-                            emitEvent(mapOf("type" to "wake_word", "score" to score.toDouble()))
+                            onEvent(mapOf("type" to "wake_word", "score" to score.toDouble()))
                         }
                     }
                     AudioMode.LIVE_STREAMING -> {
                         byteBuf.clear()
                         for (i in 0 until read) {
-                            byteBuf.putShort(shortChunk[i])
+                            byteBuf.putShort(boostedChunk[i])
                         }
                         val pcmBytes = ByteArray(read * 2)
                         byteBuf.flip()
                         byteBuf.get(pcmBytes)
-                        emitEvent(mapOf("type" to "audio_chunk", "data" to pcmBytes))
+                        onEvent(mapOf("type" to "audio_chunk", "data" to pcmBytes))
                     }
                     AudioMode.STOPPED -> Unit
                 }
             }
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun createAudioRecord(source: Int, sampleRate: Int, bufBytes: Int): AudioRecord? {
+        return try {
+            val rec = AudioRecord(
+                source,
+                sampleRate,
+                AudioFormat.CHANNEL_IN_MONO,
+                AudioFormat.ENCODING_PCM_16BIT,
+                bufBytes
+            )
+            if (rec.state == AudioRecord.STATE_INITIALIZED) rec else {
+                rec.release()
+                null
+            }
+        } catch (_: Exception) {
+            null
         }
     }
 
@@ -252,9 +282,7 @@ class VoiceAudioEngine(private val context: Context) {
 
     private fun releaseRecorder() {
         try { aec?.release() } catch (_: Exception) {}
-        try { ns?.release() } catch (_: Exception) {}
         aec = null
-        ns = null
         try {
             audioRecord?.stop()
         } catch (_: Exception) {}
@@ -271,12 +299,6 @@ class VoiceAudioEngine(private val context: Context) {
             audioTrack?.release()
         } catch (_: Exception) {}
         audioTrack = null
-    }
-
-    private fun emitEvent(event: Map<String, Any>) {
-        mainHandler.post {
-            eventSink?.success(event)
-        }
     }
 
     fun destroy() {
