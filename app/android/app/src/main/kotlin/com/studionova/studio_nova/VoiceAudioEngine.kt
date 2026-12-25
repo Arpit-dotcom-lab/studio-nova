@@ -8,6 +8,7 @@ import android.media.AudioRecord
 import android.media.AudioTrack
 import android.media.MediaRecorder
 import android.media.audiofx.AcousticEchoCanceler
+import android.media.audiofx.NoiseSuppressor
 import android.os.Handler
 import android.os.Looper
 import android.speech.tts.TextToSpeech
@@ -15,6 +16,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
@@ -42,6 +44,7 @@ class VoiceAudioEngine(
     private val muted = AtomicBoolean(false)
     private val running = AtomicBoolean(false)
     private val lastSpeakerWriteMs = AtomicLong(0L)
+    private val playbackEpoch = AtomicInteger(0)
 
     @Volatile
     private var wakeThreshold: Float = 0.45f
@@ -60,6 +63,7 @@ class VoiceAudioEngine(
     private var captureThread: Thread? = null
     private var audioRecord: AudioRecord? = null
     private var aec: AcousticEchoCanceler? = null
+    private var ns: NoiseSuppressor? = null
     private var audioTrack: AudioTrack? = null
     private var tts: TextToSpeech? = null
     private var ttsReady = false
@@ -134,27 +138,41 @@ class VoiceAudioEngine(
         releasePlayer()
     }
 
-    fun playPcm24k(bytes: ByteArray) {
-        if (muted.get() || bytes.isEmpty()) return
+    fun currentPlaybackEpoch(): Int = playbackEpoch.get()
+
+    fun playPcm24k(bytes: ByteArray, epoch: Int = playbackEpoch.get()) {
+        if (muted.get() || bytes.isEmpty() || epoch != playbackEpoch.get()) return
         val track = ensurePlaybackTrack() ?: return
         if (track.playState != AudioTrack.PLAYSTATE_PLAYING) {
             track.play()
         }
-        lastSpeakerWriteMs.set(System.currentTimeMillis())
-        track.write(bytes, 0, bytes.size)
+        var offset = 0
+        val sliceSize = 2400
+        while (offset < bytes.size) {
+            if (muted.get() || epoch != playbackEpoch.get()) return
+            val len = minOf(sliceSize, bytes.size - offset)
+            lastSpeakerWriteMs.set(System.currentTimeMillis())
+            track.write(bytes, offset, len)
+            offset += len
+        }
     }
 
-    @Synchronized
     fun flushPlayback() {
+        playbackEpoch.incrementAndGet()
         lastSpeakerWriteMs.set(0L)
-        try {
-            audioTrack?.let { track ->
-                if (track.playState == AudioTrack.PLAYSTATE_PLAYING) {
-                    track.pause()
+        synchronized(this) {
+            try {
+                tts?.stop()
+            } catch (_: Exception) {}
+            try {
+                audioTrack?.let { track ->
+                    if (track.playState == AudioTrack.PLAYSTATE_PLAYING) {
+                        track.pause()
+                    }
+                    track.flush()
                 }
-                track.flush()
+            } catch (_: Exception) {
             }
-        } catch (_: Exception) {
         }
     }
 
@@ -167,10 +185,11 @@ class VoiceAudioEngine(
             AudioFormat.CHANNEL_IN_MONO,
             AudioFormat.ENCODING_PCM_16BIT
         )
-        val bufBytes = maxOf(minBuf, 1280 * 2 * 4)
+        val bufBytes = maxOf(minBuf, 640 * 2 * 6)
 
-        val rec = createAudioRecord(MediaRecorder.AudioSource.MIC, sampleRate, bufBytes)
+        val rec = createAudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, sampleRate, bufBytes)
             ?: createAudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, sampleRate, bufBytes)
+            ?: createAudioRecord(MediaRecorder.AudioSource.MIC, sampleRate, bufBytes)
 
         if (rec == null || rec.state != AudioRecord.STATE_INITIALIZED) {
             onEvent(mapOf("type" to "error", "message" to "Microphone initialization failed."))
@@ -181,16 +200,22 @@ class VoiceAudioEngine(
         if (AcousticEchoCanceler.isAvailable()) {
             aec = AcousticEchoCanceler.create(rec.audioSessionId)?.apply { enabled = true }
         }
+        if (NoiseSuppressor.isAvailable()) {
+            ns = NoiseSuppressor.create(rec.audioSessionId)?.apply { enabled = true }
+        }
 
         audioRecord = rec
         running.set(true)
         rec.startRecording()
 
         captureThread = thread(start = true, name = "NovaAudioCapture") {
-            val shortChunk = ShortArray(1280) // 80ms @ 16kHz
-            val boostedChunk = ShortArray(1280)
+            val shortChunk = ShortArray(640) // 40ms @ 16kHz for smooth low-latency streaming
+            val boostedChunk = ShortArray(640)
+            val wakeAccum = ShortArray(1280)
+            var wakeAccumCount = 0
             val byteBuf = ByteBuffer.allocate(shortChunk.size * 2).order(ByteOrder.LITTLE_ENDIAN)
             var tick = 0
+            var bargeInSpeechStreak = 0
 
             while (running.get()) {
                 val read = rec.read(shortChunk, 0, shortChunk.size)
@@ -207,20 +232,31 @@ class VoiceAudioEngine(
                 }
                 val rms = sqrt(sumSq / read)
 
-                // While speaker is actively playing (and 350ms after), gate soft speaker bleed so Nova
-                // does not interrupt herself; deliberate louder speech (> 1400 RMS) still triggers barge-in.
-                val speakerActive = (System.currentTimeMillis() - lastSpeakerWriteMs.get()) < 350L
-                val isEchoBleed = speakerActive && rms < 1400.0
+                val speakerActive = (System.currentTimeMillis() - lastSpeakerWriteMs.get()) < 260L
+                val aecEnabled = aec?.enabled == true
+                val isLowResidual = speakerActive && rms < (if (aecEnabled) 320.0 else 480.0)
 
-                // Smooth exponential AGC so melspectrogram contours stay intact for wake-word + VAD
+                // Instant client-side barge-in: if user speaks clearly over NOVA for >= 80ms, stop speaker NOW
+                if (mode.get() == AudioMode.LIVE_STREAMING && speakerActive && rms >= 720.0) {
+                    bargeInSpeechStreak++
+                    if (bargeInSpeechStreak >= 2) {
+                        bargeInSpeechStreak = 0
+                        flushPlayback()
+                        onEvent(mapOf("type" to "barge_in"))
+                    }
+                } else {
+                    bargeInSpeechStreak = 0
+                }
+
+                // Smooth exponential AGC (never cuts normal human interruption speech to zero!)
                 val desiredGain = when {
                     peak < 40 -> 1.4f
-                    peak < 2500 -> minOf(3.2f, 9000f / maxOf(peak, 400))
-                    peak < 8000 -> 1.5f
+                    peak < 2500 -> minOf(3.0f, 9000f / maxOf(peak, 400))
+                    peak < 8000 -> 1.4f
                     else -> 1.0f
                 }
                 smoothGain = smoothGain * 0.85f + desiredGain * 0.15f
-                val activeGain = if (isEchoBleed) 0.0f else smoothGain
+                val activeGain = if (isLowResidual) 0.2f else smoothGain
 
                 for (i in 0 until read) {
                     val scaled = (shortChunk[i] * activeGain).toInt()
@@ -228,8 +264,8 @@ class VoiceAudioEngine(
                 }
 
                 tick++
-                if (tick % 3 == 0) {
-                    val visualLevel = if (isEchoBleed) 0.0f else ((rms * activeGain) / 3600.0).toFloat().coerceIn(0f, 1f)
+                if (tick % 4 == 0) {
+                    val visualLevel = if (isLowResidual) 0.05f else ((rms * activeGain) / 3600.0).toFloat().coerceIn(0f, 1f)
                     onEvent(mapOf("type" to "mic_level", "level" to visualLevel.toDouble()))
                 }
 
@@ -243,18 +279,28 @@ class VoiceAudioEngine(
 
                 when (mode.get()) {
                     AudioMode.IDLE_WAKEWORD -> {
-                        if (!wakeWordEnabled || isEchoBleed) continue
+                        if (!wakeWordEnabled || isLowResidual) continue
                         synchronized(preRollLock) {
                             preRollChunks.addLast(pcmBytes)
-                            while (preRollChunks.size > maxPreRollChunks) {
+                            while (preRollChunks.size > maxPreRollChunks * 2) {
                                 preRollChunks.removeFirst()
                             }
                         }
                         val detector = wakeDetector ?: continue
-                        val slice = if (read == boostedChunk.size) boostedChunk else boostedChunk.copyOf(read)
-                        val (score, triggered) = detector.processChunk(slice, wakeThreshold)
-                        if (triggered) {
-                            onEvent(mapOf("type" to "wake_word", "score" to score.toDouble()))
+                        var idx = 0
+                        while (idx < read) {
+                            val space = wakeAccum.size - wakeAccumCount
+                            val copyLen = minOf(space, read - idx)
+                            System.arraycopy(boostedChunk, idx, wakeAccum, wakeAccumCount, copyLen)
+                            wakeAccumCount += copyLen
+                            idx += copyLen
+                            if (wakeAccumCount == wakeAccum.size) {
+                                wakeAccumCount = 0
+                                val (score, triggered) = detector.processChunk(wakeAccum, wakeThreshold)
+                                if (triggered) {
+                                    onEvent(mapOf("type" to "wake_word", "score" to score.toDouble()))
+                                }
+                            }
                         }
                     }
                     AudioMode.LIVE_STREAMING -> {
@@ -310,7 +356,7 @@ class VoiceAudioEngine(
                     .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
                     .build()
             )
-            .setBufferSizeInBytes(maxOf(minBuf, 24000))
+            .setBufferSizeInBytes(maxOf(minBuf, 4800))
             .setTransferMode(AudioTrack.MODE_STREAM)
             .build()
         audioTrack = track
@@ -320,6 +366,8 @@ class VoiceAudioEngine(
     private fun releaseRecorder() {
         try { aec?.release() } catch (_: Exception) {}
         aec = null
+        try { ns?.release() } catch (_: Exception) {}
+        ns = null
         try {
             audioRecord?.stop()
         } catch (_: Exception) {}

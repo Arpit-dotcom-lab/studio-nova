@@ -17,7 +17,7 @@
 ## 2. Everyday Use (Like Siri)
 - **Wake Hands-Free Anywhere:** Say **"Nova"** — or rename it in Settings to **"Jennifer"** or any custom name! Zero audio goes online before your wake word. Saying *"Nova, open Instagram"* in one smooth sentence works without waiting.
 - **Ask Anything:** Simple questions are answered directly by **Gemini 4 Live** in the language you speak, waiting naturally until you finish speaking.
-- **Complex Tasks:** For coding, deep analysis, or long writing, **NOVA** says **"Checking, Director"** and calls **Gemini 3.8 Flash** once to get a thorough answer.
+- **Complex Tasks:** For coding, deep analysis, or long writing, **NOVA** says **"Let me check that."** and calls **Gemini 3.8 Flash** once to get a thorough answer.
 - **Attach Photos, PDFs & Files (`+`):** Tap **`+`** in the bottom bar to attach a **Photo** (auto-optimized up to 1280px JPEG with EXIF stripped), **PDF Document**, or **Text/Code file**. NOVA analyzes it right away and answers any typed or spoken follow-up questions about it.
 - **Interrupt Anytime:** Just start speaking over NOVA (or tap the glass lens while it speaks) to stop it mid-sentence.
 - **Mute / Sleep:** Tap **Mute** to pause the microphone completely, or **Sleep** to return to offline wake-word listening.
@@ -26,8 +26,8 @@
 Ask NOVA to:
 - *Open or switch apps back-to-back* ("Open WhatsApp", then "Open Instagram", then "Open Snapchat") — enable **Seamless App Switching (Display Over Apps)** in Settings so Android lets NOVA launch every app smoothly even from background listening.
 - *Open a website* ("Open blackmagicdesign.com")
-- *Take a note* ("Create a note called Color Grade Ideas...")
-- *Search local files & notes* ("Find files matching trailer")
+- *Take a note* ("Create a note called Grocery List...")
+- *Search local files & notes* ("Find files matching receipt")
 - *Control speaker volume* ("Turn volume down" / "Set volume to 50 percent")
 
 NOVA will **always ask for your confirmation** before deleting, sending, buying, installing, or running risky commands.

@@ -411,7 +411,15 @@ void main() {
         }
       }));
       await Future<void>.delayed(const Duration(milliseconds: 60));
-      expect(bridge.calls, contains('speakCue:Checking, Director'));
+      expect(bridge.calls, contains('speakCue:Let me check that.'));
+      expect(
+        receivedByServer.first['setup']['systemInstruction']['parts'][0]['text'],
+        contains('Mr. Arpit Kumar Sahu built me.'),
+      );
+      expect(
+        receivedByServer.first['setup']['systemInstruction']['parts'][0]['text'],
+        isNot(contains('video editor')),
+      );
       expect(
         receivedByServer.any((m) => m.containsKey('toolResponse')),
         isTrue,

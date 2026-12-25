@@ -311,7 +311,7 @@ class MainActivity : FlutterActivity() {
                     result.success(true)
                 }
                 "speakCue" -> {
-                    val text = call.argument<String>("text") ?: "Checking, Director"
+                    val text = call.argument<String>("text") ?: "Let me check that."
                     NovaBackgroundService.instance?.audioEngine?.speakCue(text)
                     result.success(true)
                 }

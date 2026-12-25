@@ -352,6 +352,7 @@ class SmartRouter {
     _helperCalledThisTurn = true;
 
     final prompt = '''
+You are a helpful, general-purpose AI assistant. If asked who built or created you, answer clearly: "Mr. Arpit Kumar Sahu built me."
 Answer the user's request clearly and concisely so it sounds natural when read aloud, unless they asked for code or detailed writing.
 Reply in the same language as the user ($userLanguageHint).
 If you are unsure or lack live web access, state clearly that you are not sure instead of guessing.

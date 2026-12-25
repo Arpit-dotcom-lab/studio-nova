@@ -1,7 +1,7 @@
 name: studio_nova
 description: "Studio Nova - Standalone Gemini Live voice assistant with local wake word."
 publish_to: 'none'
-version: 1.0.9+10
+version: 1.1.0+11
 
 environment:
   sdk: ^3.14.0
