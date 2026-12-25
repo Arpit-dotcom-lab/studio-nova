@@ -49,7 +49,7 @@ class AppSettings {
     this.privacyAccepted = false,
     this.onboardingCompleted = false,
     this.wakeWordEnabled = true,
-    this.wakeThreshold = 0.55,
+    this.wakeThreshold = 0.45,
     this.muted = false,
     this.preferredLiveModel = 'gemini-4-live',
     this.preferredHelperModel = 'gemini-3.8-flash',
@@ -68,8 +68,10 @@ class AppSettings {
   final String preferredHelperModel;
   final List<LatencyRecord> latencyHistory;
 
+  bool get isWakeWordActive => wakeWordEnabled;
+
   bool get isNovaWakeModelActive =>
-      wakeWordEnabled && assistantName.trim().toLowerCase() == 'nova';
+      wakeWordEnabled && assistantName.trim().toLowerCase().contains('nova');
 
   double get averageFirstAudioMs {
     if (latencyHistory.isEmpty) return 0;

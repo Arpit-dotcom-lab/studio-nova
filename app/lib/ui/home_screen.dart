@@ -30,7 +30,8 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateMixin {
+class _HomeScreenState extends State<HomeScreen>
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late AppSettings _settings;
   late final AnimationController _ambientController;
 
@@ -43,6 +44,8 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
   PickedAttachment? _attachment;
   String? _attachmentSummary;
   bool _pickingAttachment = false;
+  bool _overlayGranted = true;
+  bool _micGranted = true;
   StreamSubscription<Map<String, dynamic>>? _audioSub;
   final TextEditingController _textController = TextEditingController();
   bool _sendingText = false;
@@ -55,6 +58,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _settings = widget.settings;
     _ambientController = AnimationController(
       vsync: this,
@@ -64,16 +68,44 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     _initAudioMode();
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _refreshPermissions();
+    }
+  }
+
+  Future<void> _refreshPermissions() async {
+    final mic = await widget.bridge.hasMicPermission();
+    final overlay = await widget.bridge.canDrawOverlays();
+    if (!mounted) return;
+    final micJustGranted = mic && !_micGranted;
+    setState(() {
+      _micGranted = mic;
+      _overlayGranted = overlay;
+    });
+    if (micJustGranted) {
+      await _initAudioMode();
+    }
+  }
+
   Future<void> _initAudioMode() async {
     var granted = await widget.bridge.hasMicPermission();
     if (!granted) {
       granted = await widget.bridge.requestPermissions();
     }
+    final overlay = await widget.bridge.canDrawOverlays();
+    if (mounted) {
+      setState(() {
+        _micGranted = granted;
+        _overlayGranted = overlay;
+      });
+    }
     if (granted) {
       await widget.bridge.startBackgroundService();
     }
     await widget.bridge.setWakeThreshold(_settings.wakeThreshold);
-    await widget.bridge.setWakeWordEnabled(_settings.isNovaWakeModelActive);
+    await widget.bridge.setWakeWordEnabled(_settings.isWakeWordActive);
     await widget.bridge.setMuted(_settings.muted);
     if (_settings.muted) {
       if (mounted) {
@@ -84,7 +116,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
       }
       return;
     }
-    if (_settings.isNovaWakeModelActive) {
+    if (_settings.isWakeWordActive && granted) {
       await widget.bridge.startIdleWakeWord();
       if (mounted) {
         setState(() {
@@ -92,6 +124,10 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
           _statusLine = 'Listening in background for "${_settings.assistantName}"...';
         });
       }
+    } else if (!granted && mounted) {
+      setState(() {
+        _statusLine = 'Tap "Allow Mic" below or ask by typing / attaching files';
+      });
     }
   }
 
@@ -331,7 +367,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
         _attachmentSummary = res.text;
         _lastTranscript = res.text;
         _state = _isLive ? _state : AssistantState.idleWakeWord;
-        _statusLine = _settings.isNovaWakeModelActive
+        _statusLine = _settings.isWakeWordActive
             ? 'Listening in background for "${_settings.assistantName}"...'
             : 'Ask a question about ${attachment.name}';
       } else {
@@ -416,7 +452,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
       if (res.ok) {
         _lastTranscript = res.text;
         _state = AssistantState.idleWakeWord;
-        _statusLine = _settings.isNovaWakeModelActive
+        _statusLine = _settings.isWakeWordActive
             ? 'Listening in background for "${_settings.assistantName}"...'
             : 'Tap the glass lens to talk';
       } else {
@@ -462,6 +498,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _ambientController.dispose();
     _textController.dispose();
     _micLevel.dispose();
@@ -681,6 +718,40 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                       ],
                     ),
                   ),
+                  if (!_micGranted || !_overlayGranted)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 10),
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        alignment: WrapAlignment.center,
+                        children: [
+                          if (!_micGranted)
+                            ActionChip(
+                              avatar: const Icon(Icons.mic_outlined, size: 15),
+                              label: const Text('Allow Mic', style: TextStyle(fontSize: 12)),
+                              onPressed: () async {
+                                final ok = await widget.bridge.requestPermissions();
+                                if (!ok) {
+                                  await widget.bridge.openAppSettings();
+                                }
+                                await _initAudioMode();
+                              },
+                            ),
+                          if (!_overlayGranted)
+                            ActionChip(
+                              avatar: const Icon(Icons.layers_outlined, size: 15, color: Color(0xFFE5B980)),
+                              label: const Text('Enable Siri Overlay & Multi-App Switch', style: TextStyle(fontSize: 12)),
+                              onPressed: () async {
+                                await widget.bridge.requestOverlayPermission();
+                                await Future<void>.delayed(const Duration(milliseconds: 500));
+                                final ok = await widget.bridge.canDrawOverlays();
+                                if (mounted) setState(() => _overlayGranted = ok);
+                              },
+                            ),
+                        ],
+                      ),
+                    ),
                   const Spacer(),
                   // Optical Tahoe Liquid Glass Microphone Lens
                   GestureDetector(

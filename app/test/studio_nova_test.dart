@@ -492,4 +492,17 @@ void main() {
       expect(tester.widget<FilledButton>(continueFinder).onPressed, isNotNull);
     });
   });
+
+  group('AppSettings Custom Wake Name', () {
+    test('keeps wake-word active for custom names like Jennifer and sets responsive default threshold', () {
+      final defaultCfg = AppSettings();
+      expect(defaultCfg.wakeThreshold, equals(0.45));
+      expect(defaultCfg.isWakeWordActive, isTrue);
+      expect(defaultCfg.isNovaWakeModelActive, isTrue);
+
+      final customCfg = defaultCfg.copyWith(assistantName: 'Jennifer');
+      expect(customCfg.isWakeWordActive, isTrue);
+      expect(customCfg.isNovaWakeModelActive, isFalse);
+    });
+  });
 }

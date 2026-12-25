@@ -30,6 +30,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   bool _outsideRestrictedRegion = false;
   bool _privacyAccepted = false;
   bool _micGranted = false;
+  bool _overlayGranted = false;
+  bool _batteryGranted = false;
   bool _testingKey = false;
   String? _keyStatus;
   bool _keySuccess = false;
@@ -48,7 +50,15 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   Future<void> _checkExistingPermission() async {
     try {
       final granted = await widget.bridge.hasMicPermission();
-      if (mounted) setState(() => _micGranted = granted);
+      final overlay = await widget.bridge.canDrawOverlays();
+      final battery = await widget.bridge.isIgnoringBatteryOptimizations();
+      if (mounted) {
+        setState(() {
+          _micGranted = granted;
+          _overlayGranted = overlay;
+          _batteryGranted = battery;
+        });
+      }
     } catch (_) {}
   }
 
@@ -64,9 +74,29 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     setState(() => _micGranted = granted);
     if (!granted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Microphone permission is required for voice features.')),
+        SnackBar(
+          content: const Text(
+            'Choose "While using the app" for Microphone — or tap App Settings / Skip for now.',
+          ),
+          action: SnackBarAction(
+            label: 'App Settings',
+            onPressed: () => widget.bridge.openAppSettings(),
+          ),
+        ),
       );
     }
+  }
+
+  Future<void> _requestOverlay() async {
+    await widget.bridge.requestOverlayPermission();
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+    await _checkExistingPermission();
+  }
+
+  Future<void> _requestBattery() async {
+    await widget.bridge.requestIgnoreBatteryOptimizations();
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+    await _checkExistingPermission();
   }
 
   Future<void> _verifyAndSaveKey() async {
@@ -263,51 +293,98 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   }
 
   Widget _buildPermissionsStep() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          'Why Permissions Are Needed',
-          style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold),
-        ),
-        const SizedBox(height: 14),
-        const ListTile(
-          leading: Icon(Icons.mic_none),
-          title: Text('Microphone'),
-          subtitle: Text(
-            'Used offline for the local "Nova" wake word, and streamed to Gemini only after activation.',
+    return SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'Set Up Voice & Siri-Style Control',
+            style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold),
           ),
-        ),
-        const ListTile(
-          leading: Icon(Icons.notifications_none),
-          title: Text('Notifications (Optional)'),
-          subtitle: Text(
-            'Shows an indicator when Studio Nova is listening.',
+          const SizedBox(height: 6),
+          const Text(
+            'You never need to delete or reinstall this app — you can change any permission later from Settings.',
+            style: TextStyle(fontSize: 13, color: Color(0xFF9AA4B5)),
           ),
-        ),
-        const SizedBox(height: 16),
-        FilledButton.tonalIcon(
-          onPressed: _requestMic,
-          icon: Icon(_micGranted ? Icons.check_circle : Icons.mic),
-          label: Text(_micGranted ? 'Microphone Granted' : 'Grant Microphone Permission'),
-        ),
-        const Spacer(),
-        Row(
-          children: [
-            OutlinedButton(
-              onPressed: () => setState(() => _step = 1),
-              child: const Text('Back'),
+          const SizedBox(height: 14),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(
+              _micGranted ? Icons.check_circle : Icons.mic_none,
+              color: _micGranted ? const Color(0xFF83D9BA) : null,
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: FilledButton(
-                onPressed: _micGranted ? () => setState(() => _step = 3) : null,
-                child: const Text('Continue'),
+            title: const Text('1. Microphone Access (Required for Voice)'),
+            subtitle: const Text(
+              'Tap Grant below and choose "While using the app". Audio stays local until you say your wake name.',
+            ),
+            trailing: FilledButton.tonal(
+              onPressed: _requestMic,
+              child: Text(_micGranted ? 'Granted' : 'Allow'),
+            ),
+          ),
+          if (!_micGranted)
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                onPressed: () async {
+                  await widget.bridge.openAppSettings();
+                  await Future<void>.delayed(const Duration(milliseconds: 500));
+                  await _checkExistingPermission();
+                },
+                icon: const Icon(Icons.settings_outlined, size: 17),
+                label: const Text('Open App Permissions'),
               ),
             ),
-          ],
-        ),
-      ],
+          const Divider(height: 20),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(
+              _overlayGranted ? Icons.check_circle : Icons.layers_outlined,
+              color: _overlayGranted ? const Color(0xFF83D9BA) : const Color(0xFFE5B980),
+            ),
+            title: const Text('2. Siri Floating Glass + Seamless App Switching'),
+            subtitle: const Text(
+              'Allows NOVA to show a Siri-style floating pill and open WhatsApp → Instagram → Snapchat back-to-back.',
+            ),
+            trailing: OutlinedButton(
+              onPressed: _requestOverlay,
+              child: Text(_overlayGranted ? 'Enabled' : 'Enable'),
+            ),
+          ),
+          const Divider(height: 20),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(
+              _batteryGranted ? Icons.check_circle : Icons.battery_saver_outlined,
+              color: _batteryGranted ? const Color(0xFF83D9BA) : null,
+            ),
+            title: const Text('3. Stay Awake After Closing (Optional)'),
+            subtitle: const Text(
+              'Keeps wake listening running in background even when you are in other apps.',
+            ),
+            trailing: OutlinedButton(
+              onPressed: _requestBattery,
+              child: Text(_batteryGranted ? 'Allowed' : 'Allow'),
+            ),
+          ),
+          const SizedBox(height: 22),
+          Row(
+            children: [
+              OutlinedButton(
+                onPressed: () => setState(() => _step = 1),
+                child: const Text('Back'),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: FilledButton(
+                  onPressed: () => setState(() => _step = 3),
+                  child: Text(_micGranted ? 'Continue' : 'Continue Anyway (Enable Later)'),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 

@@ -44,10 +44,17 @@ class VoiceAudioEngine(
     private val lastSpeakerWriteMs = AtomicLong(0L)
 
     @Volatile
-    private var wakeThreshold: Float = 0.55f
+    private var wakeThreshold: Float = 0.45f
 
     @Volatile
     private var wakeWordEnabled: Boolean = true
+
+    // Smooth continuous AGC gain (never abrupt 80ms step-jumps that distort openWakeWord)
+    private var smoothGain: Float = 1.4f
+    // Rolling 2.2s circular ring of 16kHz PCM16 bytes so post-wake speech is never clipped while WS connects
+    private val preRollLock = Any()
+    private val preRollChunks = ArrayDeque<ByteArray>()
+    private val maxPreRollChunks = 28 // 28 * 80ms = ~2.24 seconds
 
     private var wakeDetector: WakeWordDetector? = null
     private var captureThread: Thread? = null
@@ -70,7 +77,15 @@ class VoiceAudioEngine(
     fun isMuted(): Boolean = muted.get()
 
     fun setWakeThreshold(threshold: Float) {
-        wakeThreshold = threshold.coerceIn(0.30f, 0.95f)
+        wakeThreshold = threshold.coerceIn(0.25f, 0.90f)
+    }
+
+    fun drainPreRollPcm(): List<ByteArray> {
+        synchronized(preRollLock) {
+            val copy = preRollChunks.toList()
+            preRollChunks.clear()
+            return copy
+        }
     }
 
     fun setWakeWordEnabled(enabled: Boolean) {
@@ -197,28 +212,44 @@ class VoiceAudioEngine(
                 val speakerActive = (System.currentTimeMillis() - lastSpeakerWriteMs.get()) < 350L
                 val isEchoBleed = speakerActive && rms < 1400.0
 
-                val gain = when {
-                    isEchoBleed -> 0.0f
-                    peak < 40 -> 1.0f
-                    peak < 2500 -> minOf(3.8f, 9000f / maxOf(peak, 400))
-                    peak < 8000 -> 1.8f
+                // Smooth exponential AGC so melspectrogram contours stay intact for wake-word + VAD
+                val desiredGain = when {
+                    peak < 40 -> 1.4f
+                    peak < 2500 -> minOf(3.2f, 9000f / maxOf(peak, 400))
+                    peak < 8000 -> 1.5f
                     else -> 1.0f
                 }
+                smoothGain = smoothGain * 0.85f + desiredGain * 0.15f
+                val activeGain = if (isEchoBleed) 0.0f else smoothGain
 
                 for (i in 0 until read) {
-                    val scaled = (shortChunk[i] * gain).toInt()
+                    val scaled = (shortChunk[i] * activeGain).toInt()
                     boostedChunk[i] = scaled.coerceIn(-32767, 32767).toShort()
                 }
 
                 tick++
                 if (tick % 3 == 0) {
-                    val visualLevel = if (isEchoBleed) 0.0f else ((rms * gain) / 3600.0).toFloat().coerceIn(0f, 1f)
+                    val visualLevel = if (isEchoBleed) 0.0f else ((rms * activeGain) / 3600.0).toFloat().coerceIn(0f, 1f)
                     onEvent(mapOf("type" to "mic_level", "level" to visualLevel.toDouble()))
                 }
+
+                byteBuf.clear()
+                for (i in 0 until read) {
+                    byteBuf.putShort(boostedChunk[i])
+                }
+                val pcmBytes = ByteArray(read * 2)
+                byteBuf.flip()
+                byteBuf.get(pcmBytes)
 
                 when (mode.get()) {
                     AudioMode.IDLE_WAKEWORD -> {
                         if (!wakeWordEnabled || isEchoBleed) continue
+                        synchronized(preRollLock) {
+                            preRollChunks.addLast(pcmBytes)
+                            while (preRollChunks.size > maxPreRollChunks) {
+                                preRollChunks.removeFirst()
+                            }
+                        }
                         val detector = wakeDetector ?: continue
                         val slice = if (read == boostedChunk.size) boostedChunk else boostedChunk.copyOf(read)
                         val (score, triggered) = detector.processChunk(slice, wakeThreshold)
@@ -227,14 +258,6 @@ class VoiceAudioEngine(
                         }
                     }
                     AudioMode.LIVE_STREAMING -> {
-                        // Send silence zeros during echo bleed so server VAD isn't fooled by speaker output
-                        byteBuf.clear()
-                        for (i in 0 until read) {
-                            byteBuf.putShort(boostedChunk[i])
-                        }
-                        val pcmBytes = ByteArray(read * 2)
-                        byteBuf.flip()
-                        byteBuf.get(pcmBytes)
                         onLivePcmBytes(pcmBytes)
                     }
                     AudioMode.STOPPED -> Unit

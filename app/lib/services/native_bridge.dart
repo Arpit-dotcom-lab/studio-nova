@@ -173,6 +173,18 @@ class NativeBridge {
     return (await _channel.invokeMethod<bool>('requestOverlayPermission')) ?? false;
   }
 
+  Future<bool> openAppSettings() async {
+    return (await _channel.invokeMethod<bool>('openAppSettings')) ?? false;
+  }
+
+  Future<bool> isAssistantRoleHeld() async {
+    return (await _channel.invokeMethod<bool>('isAssistantRoleHeld')) ?? false;
+  }
+
+  Future<bool> requestAssistantRole() async {
+    return (await _channel.invokeMethod<bool>('requestAssistantRole')) ?? false;
+  }
+
   Future<bool> injectLiveContext(String contextText) async {
     return (await _channel.invokeMethod<bool>('injectLiveContext', {'contextText': contextText})) ??
         false;

@@ -79,7 +79,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     setState(() => _current = next);
     await widget.bridge.saveSettingsJson(next.toJsonString());
     await widget.bridge.setWakeThreshold(next.wakeThreshold);
-    await widget.bridge.setWakeWordEnabled(next.isNovaWakeModelActive);
+    await widget.bridge.setWakeWordEnabled(next.isWakeWordActive);
     widget.onSettingsChanged(next);
   }
 
@@ -220,11 +220,11 @@ Studio Nova Diagnostic Report
           SwitchListTile(
             value: _current.wakeWordEnabled,
             onChanged: (v) => _save(_current.copyWith(wakeWordEnabled: v)),
-            title: const Text('Hands-free "Nova" Wake Word'),
+            title: Text('Hands-free "${_current.assistantName}" Wake Word'),
             subtitle: Text(
-              _current.assistantName.trim().toLowerCase() == 'nova'
+              _current.assistantName.trim().toLowerCase().contains('nova')
                   ? 'Running locally via openWakeWord ONNX (zero audio sent online before wake word).'
-                  : 'Offline ONNX wake model is trained on "Nova". Use Tap-to-Talk for custom names.',
+                  : 'Listening on-device for "${_current.assistantName}" (works offline anywhere on your phone).',
             ),
           ),
           ListTile(
@@ -233,14 +233,23 @@ Studio Nova Diagnostic Report
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Slider(
-                  value: _current.wakeThreshold.clamp(0.30, 0.90),
-                  min: 0.30,
+                  value: _current.wakeThreshold.clamp(0.25, 0.90),
+                  min: 0.25,
                   max: 0.90,
-                  divisions: 12,
+                  divisions: 13,
                   onChanged: (v) => _save(_current.copyWith(wakeThreshold: v)),
                 ),
                 const Text('Lower = easier to wake at softer volume; Higher = fewer false triggers.'),
               ],
+            ),
+          ),
+          ListTile(
+            leading: const Icon(Icons.assistant_outlined),
+            title: const Text('Set as Default Digital Assistant'),
+            subtitle: const Text('Trigger NOVA via Power-button hold or corner swipe like Siri.'),
+            trailing: OutlinedButton(
+              onPressed: () => widget.bridge.requestAssistantRole(),
+              child: const Text('Set Default'),
             ),
           ),
           ListTile(

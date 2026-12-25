@@ -1,23 +1,31 @@
 package com.studionova.studio_nova
 
-import android.app.ActivityManager
+import android.app.ActivityOptions
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.provider.MediaStore
 import android.provider.Settings
+import androidx.core.app.NotificationCompat
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
 /**
- * Executes safe Android actions: opening apps/websites (with BAL-safe checks),
+ * Executes safe Android actions: opening apps/websites (with Android 14-16 BAL-safe overlay checks),
  * searching local MediaStore files, managing local notes, and adjusting media volume.
  */
-class DeviceActionHandler(private val context: Context) {
+class DeviceActionHandler(
+    private val context: Context,
+    private val overlayController: NovaOverlayController? = null
+) {
     private val notesFile = File(context.filesDir, "nova_notes.json")
 
     private val knownPackages = mapOf(
@@ -51,16 +59,71 @@ class DeviceActionHandler(private val context: Context) {
     )
 
     fun canLaunchFromBackground(): Boolean {
-        return Settings.canDrawOverlays(context) || isAppInForeground()
+        return Settings.canDrawOverlays(context) || MainActivity.isUiVisible
     }
 
-    private fun isAppInForeground(): Boolean {
-        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return false
-        val procs = am.runningAppProcesses ?: return false
-        return procs.any {
-            it.processName == context.packageName &&
-                it.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
+    private fun launchWithBalSupport(intent: Intent, displayLabel: String): Map<String, Any> {
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+        if (!MainActivity.isUiVisible && !Settings.canDrawOverlays(context)) {
+            postLaunchNotification(displayLabel, intent)
+            return mapOf(
+                "ok" to false,
+                "missing_overlay_permission" to true,
+                "message" to "To switch directly to $displayLabel while in the background, enable 'Display over other apps' once in NOVA. I put an 'Open $displayLabel' tap card in your notification bar now."
+            )
         }
+
+        if (!MainActivity.isUiVisible && Settings.canDrawOverlays(context)) {
+            overlayController?.ensureVisibleForLaunch("Opening $displayLabel...")
+        }
+
+        return try {
+            val bundle: Bundle? = if (Build.VERSION.SDK_INT >= 34) {
+                ActivityOptions.makeBasic()
+                    .setPendingIntentBackgroundActivityStartMode(
+                        ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
+                    )
+                    .toBundle()
+            } else {
+                null
+            }
+            if (bundle != null) {
+                context.startActivity(intent, bundle)
+            } else {
+                context.startActivity(intent)
+            }
+            mapOf("ok" to true, "message" to "Opened $displayLabel.")
+        } catch (e: Exception) {
+            postLaunchNotification(displayLabel, intent)
+            mapOf(
+                "ok" to false,
+                "message" to "Android blocked launching $displayLabel directly (${e.message}). Tap 'Open $displayLabel' in your notification bar."
+            )
+        }
+    }
+
+    private fun postLaunchNotification(label: String, intent: Intent) {
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        val chId = "nova_quick_launch"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val ch = NotificationChannel(chId, "Quick App Launch", NotificationManager.IMPORTANCE_HIGH)
+            nm.createNotificationChannel(ch)
+        }
+        val pi = PendingIntent.getActivity(
+            context,
+            (System.currentTimeMillis() % 100000).toInt(),
+            intent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val notif = NotificationCompat.Builder(context, chId)
+            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setContentTitle("Open $label")
+            .setContentText("Tap to open $label right now")
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(pi)
+            .build()
+        nm.notify(4209, notif)
     }
 
     fun openWebsite(url: String): Map<String, Any> {
@@ -74,22 +137,8 @@ class DeviceActionHandler(private val context: Context) {
         if (uri.scheme != "https" && uri.scheme != "http") {
             return mapOf("ok" to false, "message" to "Only http/https websites can be opened safely.")
         }
-        if (!canLaunchFromBackground()) {
-            return mapOf(
-                "ok" to false,
-                "missing_overlay_permission" to true,
-                "message" to "Android blocked opening a browser from background. Enable 'Display over other apps' in NOVA Settings for seamless switching."
-            )
-        }
-        return try {
-            val intent = Intent(Intent.ACTION_VIEW, uri).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            context.startActivity(intent)
-            mapOf("ok" to true, "message" to "Opened $normalized")
-        } catch (e: Exception) {
-            mapOf("ok" to false, "message" to "Could not open website: ${e.message}")
-        }
+        val intent = Intent(Intent.ACTION_VIEW, uri)
+        return launchWithBalSupport(intent, normalized)
     }
 
     fun openApp(appName: String): Map<String, Any> {
@@ -97,22 +146,8 @@ class DeviceActionHandler(private val context: Context) {
         val query = raw.lowercase().replace(Regex("[^a-z0-9 ]"), " ").replace(Regex("\\s+"), " ").trim()
         if (query.isEmpty()) return mapOf("ok" to false, "message" to "No app name given.")
 
-        if (!canLaunchFromBackground()) {
-            return mapOf(
-                "ok" to false,
-                "missing_overlay_permission" to true,
-                "message" to "Android blocked opening $raw while NOVA is in the background. Turn on 'Display over other apps' in NOVA Settings so NOVA can switch between WhatsApp, Instagram, and Snapchat seamlessly."
-            )
-        }
-
         if (query == "settings" || query == "android settings" || query == "phone settings") {
-            return try {
-                val intent = Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                context.startActivity(intent)
-                mapOf("ok" to true, "message" to "Opened Android Settings.")
-            } catch (e: Exception) {
-                mapOf("ok" to false, "message" to "Could not open Settings: ${e.message}")
-            }
+            return launchWithBalSupport(Intent(Settings.ACTION_SETTINGS), "Settings")
         }
 
         val pm = context.packageManager
@@ -124,13 +159,7 @@ class DeviceActionHandler(private val context: Context) {
         for (pkg in candidates) {
             val launch = pm.getLaunchIntentForPackage(pkg)
             if (launch != null) {
-                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
-                return try {
-                    context.startActivity(launch)
-                    mapOf("ok" to true, "message" to "Opened $raw ($pkg).")
-                } catch (e: Exception) {
-                    mapOf("ok" to false, "message" to "Android blocked launching $raw: ${e.message}")
-                }
+                return launchWithBalSupport(launch, raw)
             }
         }
 
@@ -155,13 +184,7 @@ class DeviceActionHandler(private val context: Context) {
         if (match != null) {
             val launch = pm.getLaunchIntentForPackage(match.activityInfo.packageName)
             if (launch != null) {
-                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
-                return try {
-                    context.startActivity(launch)
-                    mapOf("ok" to true, "message" to "Opened ${match.loadLabel(pm)}.")
-                } catch (e: Exception) {
-                    mapOf("ok" to false, "message" to "Could not launch ${match.loadLabel(pm)}: ${e.message}")
-                }
+                return launchWithBalSupport(launch, match.loadLabel(pm).toString())
             }
         }
 

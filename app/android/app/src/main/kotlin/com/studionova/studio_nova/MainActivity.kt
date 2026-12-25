@@ -2,6 +2,7 @@ package com.studionova.studio_nova
 
 import android.Manifest
 import android.app.Activity
+import android.app.role.RoleManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -32,10 +33,16 @@ import kotlin.concurrent.thread
 import kotlin.math.max
 
 class MainActivity : FlutterActivity() {
+    companion object {
+        @Volatile
+        var isUiVisible: Boolean = false
+    }
+
     private val methodChannelName = "com.studionova/native"
     private val eventChannelName = "com.studionova/audio_events"
     private val permRequestCode = 9001
     private val pickAttachmentCode = 9002
+    private val assistantRoleCode = 9003
 
     private lateinit var keystore: KeystoreHelper
     private lateinit var actions: DeviceActionHandler
@@ -54,6 +61,31 @@ class MainActivity : FlutterActivity() {
             ContextCompat.startForegroundService(this, intent)
         }
         return NovaBackgroundService.instance
+    }
+
+    override fun onResume() {
+        super.onResume()
+        isUiVisible = true
+        val act = intent?.action
+        if (act == Intent.ACTION_ASSIST || act == "android.intent.action.VOICE_COMMAND") {
+            intent?.action = null
+            if (hasRecordAudio()) {
+                ensureServiceStarted()
+                Handler(Looper.getMainLooper()).postDelayed({
+                    NovaBackgroundService.instance?.startLiveSession()
+                }, 120)
+            }
+        }
+    }
+
+    override fun onPause() {
+        isUiVisible = false
+        super.onPause()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -91,6 +123,7 @@ class MainActivity : FlutterActivity() {
                     val json = call.argument<String>("json").orEmpty()
                     getSharedPreferences("studio_nova_prefs", MODE_PRIVATE)
                         .edit().putString("settings_json", json).apply()
+                    NovaBackgroundService.instance?.refreshWakeMode()
                     result.success(true)
                 }
                 "loadSettingsJson" -> {
@@ -136,6 +169,45 @@ class MainActivity : FlutterActivity() {
                         startActivity(intent)
                         result.success(true)
                     } catch (_: Exception) {
+                        result.success(false)
+                    }
+                }
+                "openAppSettings" -> {
+                    try {
+                        val intent = Intent(
+                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.parse("package:$packageName")
+                        )
+                        startActivity(intent)
+                        result.success(true)
+                    } catch (_: Exception) {
+                        result.success(false)
+                    }
+                }
+                "isAssistantRoleHeld" -> {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        val rm = getSystemService(RoleManager::class.java)
+                        result.success(rm?.isRoleHeld(RoleManager.ROLE_ASSISTANT) == true)
+                    } else {
+                        result.success(false)
+                    }
+                }
+                "requestAssistantRole" -> {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        val rm = getSystemService(RoleManager::class.java)
+                        if (rm != null && rm.isRoleAvailable(RoleManager.ROLE_ASSISTANT) && !rm.isRoleHeld(RoleManager.ROLE_ASSISTANT)) {
+                            @Suppress("DEPRECATION")
+                            startActivityForResult(rm.createRequestRoleIntent(RoleManager.ROLE_ASSISTANT), assistantRoleCode)
+                            result.success(true)
+                        } else {
+                            try {
+                                startActivity(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS))
+                                result.success(true)
+                            } catch (_: Exception) {
+                                result.success(false)
+                            }
+                        }
+                    } else {
                         result.success(false)
                     }
                 }
@@ -226,6 +298,7 @@ class MainActivity : FlutterActivity() {
                 "setWakeWordEnabled" -> {
                     val enabled = call.argument<Boolean>("enabled") ?: true
                     NovaBackgroundService.instance?.audioEngine?.setWakeWordEnabled(enabled)
+                    NovaBackgroundService.instance?.refreshWakeMode()
                     result.success(true)
                 }
                 "playPcm24k" -> {

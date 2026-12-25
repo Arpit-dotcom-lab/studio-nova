@@ -53,7 +53,14 @@ class NovaBackgroundService : Service() {
         private set
     private lateinit var keystore: KeystoreHelper
     private lateinit var actions: DeviceActionHandler
+    private lateinit var overlayController: NovaOverlayController
+    private lateinit var customSpotter: CustomWakeSpotter
     private var wakeLock: PowerManager.WakeLock? = null
+
+    private val connectingQueueLock = Any()
+    private val connectingPcmQueue = ArrayDeque<ByteArray>()
+    @Volatile
+    private var pendingInitialCommand: String? = null
 
     private val liveConnecting = AtomicBoolean(false)
     @Volatile
@@ -88,13 +95,25 @@ class NovaBackgroundService : Service() {
         super.onCreate()
         instance = this
         keystore = KeystoreHelper(this)
-        actions = DeviceActionHandler(this)
+        overlayController = NovaOverlayController(this) {
+            endLiveSession(restartIdle = true)
+        }
+        actions = DeviceActionHandler(this, overlayController)
 
         audioEngine = VoiceAudioEngine(
             context = this,
             onEvent = { evt -> handleAudioEvent(evt) },
             onLivePcmBytes = { pcmBytes -> sendLivePcmDirect(pcmBytes) }
         )
+        customSpotter = CustomWakeSpotter(this) { trailingCmd ->
+            if (!liveSessionActive && !liveConnecting.get() && !audioEngine.isMuted()) {
+                pendingInitialCommand = trailingCmd?.takeIf { it.isNotBlank() }
+                if (pendingInitialCommand == null) {
+                    audioEngine.speakCue("Yes?")
+                }
+                startLiveSession()
+            }
+        }
         wsManager = LiveWebSocketManager { evt -> handleWsEvent(evt) }
 
         val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
@@ -132,8 +151,10 @@ class NovaBackgroundService : Service() {
     fun setMutedState(muted: Boolean) {
         audioEngine.setMuted(muted)
         if (muted) {
+            customSpotter.stop()
             endLiveSession(restartIdle = false)
             audioEngine.stopAll()
+            overlayController.hide()
             releaseWakeLock()
             emitState("muted")
         } else {
@@ -143,19 +164,24 @@ class NovaBackgroundService : Service() {
         updateNotification(muted)
     }
 
+    fun refreshWakeMode() {
+        if (!liveSessionActive && !liveConnecting.get()) {
+            loadPrefsAndStartIdle()
+        }
+    }
+
     private fun loadPrefsAndStartIdle() {
         val rawJson = getSharedPreferences("studio_nova_prefs", MODE_PRIVATE)
             .getString("settings_json", null)
-        var threshold = 0.55f
+        var threshold = 0.45f
         var wakeEnabled = true
         var muted = false
         if (!rawJson.isNullOrBlank()) {
             try {
                 val obj = JSONObject(rawJson)
-                threshold = obj.optDouble("wakeThreshold", 0.55).toFloat()
+                threshold = obj.optDouble("wakeThreshold", 0.45).toFloat()
                 activeAssistantName = obj.optString("assistantName", "Nova").trim().ifBlank { "Nova" }
-                wakeEnabled = obj.optBoolean("wakeWordEnabled", true) &&
-                    activeAssistantName.lowercase() == "nova"
+                wakeEnabled = obj.optBoolean("wakeWordEnabled", true)
                 muted = obj.optBoolean("muted", false)
             } catch (_: Exception) {}
         }
@@ -166,10 +192,20 @@ class NovaBackgroundService : Service() {
 
         if (!muted && wakeEnabled && !liveSessionActive && !liveConnecting.get()) {
             acquireWakeLock()
-            audioEngine.startIdleWakeWord()
+            if (activeAssistantName.lowercase().contains("nova")) {
+                customSpotter.stop()
+                audioEngine.startIdleWakeWord()
+            } else {
+                // Any custom name ("Jennifer", etc.) runs via on-device CustomWakeSpotter without mic conflict
+                audioEngine.stopAll()
+                customSpotter.start(activeAssistantName)
+            }
             emitState("idleWakeWord")
         } else if (muted) {
+            customSpotter.stop()
             emitState("muted")
+        } else {
+            customSpotter.stop()
         }
     }
 
@@ -184,6 +220,7 @@ class NovaBackgroundService : Service() {
             return
         }
 
+        customSpotter.stop()
         activeApiKey = key
         if (!assistantName.isNullOrBlank()) activeAssistantName = assistantName.trim()
 
@@ -197,7 +234,11 @@ class NovaBackgroundService : Service() {
         candidateIdx = 0
         authModeIdx = 0
 
+        synchronized(connectingQueueLock) {
+            connectingPcmQueue.clear()
+        }
         liveConnecting.set(true)
+        overlayController.show("${activeAssistantName.uppercase()} · Connecting...", 0xFFE5B980.toInt())
         emitState("thinking")
         connectNextAttempt()
     }
@@ -207,8 +248,13 @@ class NovaBackgroundService : Service() {
         liveConnecting.set(false)
         liveSessionActive = false
         activeConnId = -1
+        pendingInitialCommand = null
+        synchronized(connectingQueueLock) {
+            connectingPcmQueue.clear()
+        }
         wsManager.disconnect()
         audioEngine.flushPlayback()
+        overlayController.hide()
 
         if (restartIdle && !audioEngine.isMuted()) {
             loadPrefsAndStartIdle()
@@ -326,6 +372,13 @@ class NovaBackgroundService : Service() {
         when (evt["type"] as? String) {
             "wake_word" -> {
                 if (!liveSessionActive && !liveConnecting.get() && !audioEngine.isMuted()) {
+                    val preRoll = audioEngine.drainPreRollPcm()
+                    audioEngine.startLiveStreaming()
+                    synchronized(connectingQueueLock) {
+                        for (chunk in preRoll) {
+                            connectingPcmQueue.addLast(chunk)
+                        }
+                    }
                     audioEngine.speakCue("Yes?")
                     startLiveSession()
                 }
@@ -340,7 +393,17 @@ class NovaBackgroundService : Service() {
     }
 
     private fun sendLivePcmDirect(pcmBytes: ByteArray) {
-        if (!liveSessionActive || pcmBytes.isEmpty()) return
+        if (pcmBytes.isEmpty()) return
+        if (liveConnecting.get() && !liveSessionActive) {
+            synchronized(connectingQueueLock) {
+                connectingPcmQueue.addLast(pcmBytes)
+                while (connectingPcmQueue.size > 45) {
+                    connectingPcmQueue.removeFirst()
+                }
+            }
+            return
+        }
+        if (!liveSessionActive) return
         if (turnStartMs == 0L) {
             resetTurnMetrics()
         }
@@ -423,7 +486,21 @@ class NovaBackgroundService : Service() {
                     wsManager.send(payload.toString())
                 }
                 audioEngine.startLiveStreaming()
-                emitState("listening")
+                val buffered = synchronized(connectingQueueLock) {
+                    val copy = connectingPcmQueue.toList()
+                    connectingPcmQueue.clear()
+                    copy
+                }
+                for (pcm in buffered) {
+                    sendLivePcmDirect(pcm)
+                }
+                val initialCmd = pendingInitialCommand
+                pendingInitialCommand = null
+                if (!initialCmd.isNullOrBlank()) {
+                    sendLiveTextTurn(initialCmd)
+                } else {
+                    emitState("listening")
+                }
                 scheduleIdleSleep(60_000L)
                 return
             }
@@ -558,19 +635,21 @@ class NovaBackgroundService : Service() {
             return
         }
 
-        val res = executeToolDirect(name, args)
-        val msg = res["message"] as? String
-        if (res["missing_overlay_permission"] == true) {
-            dispatchToUi(
-                mapOf(
-                    "type" to "error",
-                    "message" to (msg ?: "Enable Display over other apps in Settings for seamless app switching.")
+        thread(start = true, name = "NovaToolExec") {
+            val res = executeToolDirect(name, args)
+            val msg = res["message"] as? String
+            if (res["missing_overlay_permission"] == true) {
+                dispatchToUi(
+                    mapOf(
+                        "type" to "error",
+                        "message" to (msg ?: "Enable Display over other apps for seamless app switching.")
+                    )
                 )
-            )
-        } else if (!msg.isNullOrBlank()) {
-            dispatchToUi(mapOf("type" to "transcript", "text" to msg))
+            } else if (!msg.isNullOrBlank()) {
+                dispatchToUi(mapOf("type" to "transcript", "text" to msg))
+            }
+            sendToolResponse(id, JSONObject(res))
         }
-        sendToolResponse(id, JSONObject(res))
     }
 
     private fun requiresConfirmation(toolName: String, args: JSONObject): Boolean {
@@ -820,6 +899,12 @@ Rules:
     }
 
     private fun emitState(state: String) {
+        when (state) {
+            "listening" -> overlayController.show("${activeAssistantName.uppercase()} · Listening", 0xFF96C7F8.toInt())
+            "thinking" -> overlayController.show("${activeAssistantName.uppercase()} · Thinking...", 0xFFE5B980.toInt())
+            "speaking" -> overlayController.show("${activeAssistantName.uppercase()} · Speaking", 0xFF83D9BA.toInt())
+            "idleWakeWord", "muted", "error" -> overlayController.hide()
+        }
         dispatchToUi(mapOf("type" to "state", "state" to state))
     }
 
@@ -858,9 +943,9 @@ Rules:
         )
 
         return Notification.Builder(this, CHANNEL_ID)
-            .setContentTitle("NOVA by Arpit")
+            .setContentTitle("${activeAssistantName.uppercase()} by Arpit")
             .setContentText(
-                if (muted) "Muted — microphone paused" else "Listening in background for \"Nova\""
+                if (muted) "Muted — microphone paused" else "Listening in background for \"$activeAssistantName\""
             )
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setOngoing(true)
@@ -901,6 +986,8 @@ Rules:
 
     override fun onDestroy() {
         instance = null
+        customSpotter.stop()
+        overlayController.hide()
         releaseWakeLock()
         playbackExecutor.shutdownNow()
         audioEngine.destroy()

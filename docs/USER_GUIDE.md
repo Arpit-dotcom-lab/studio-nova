@@ -2,16 +2,20 @@
 *the director's space*
 
 ## 1. First-Time Setup (2 Minutes)
+- *Updating from an older version?* Never uninstall — just install the new APK right over the old one to keep your Gemini key and settings intact.
 1. **Age & Region Check:** Confirm you are **18 or older** and **not** using the app in the EEA, Switzerland, or the UK.
 2. **Privacy Notice:** Read the plain-words privacy notice. On Google's Free Tier, Google may use prompts/audio to improve products and human reviewers may see them — never share passwords, bank info, or private client work.
-3. **Grant Microphone:** Tap **Grant Microphone Permission** so Studio Nova can listen locally for *"Nova"*.
+3. **Grant Permissions:**
+   - **Microphone:** Choose **Allow only while using this app**.
+   - **Siri Floating Glass + Seamless App Switching:** Tap **Enable** for Display over other apps so NOVA floats a subtle glass pill and opens multiple apps back-to-back seamlessly.
+   - *(You can skip any optional permission and enable it anytime in Settings — never delete the app if stuck!)*
 4. **Add Your Free Gemini Key:**
    - Tap **Open Google AI Studio** (`aistudio.google.com/apikey`).
    - Sign in with Google, tap **Create API key**, and keep it on the **Free tier** (no billing).
-   - Paste the key into Studio Nova and tap **Verify & Save Key**.
+   - Paste the key into NOVA and tap **Verify & Save Key**.
 
-## 2. Everyday Use
-- **Wake Hands-Free:** Say **"Nova"** (or tap the optical glass lens on screen). Zero audio goes online before the wake word.
+## 2. Everyday Use (Like Siri)
+- **Wake Hands-Free Anywhere:** Say **"Nova"** — or rename it in Settings to **"Jennifer"** or any custom name! Zero audio goes online before your wake word. Saying *"Nova, open Instagram"* in one smooth sentence works without waiting.
 - **Ask Anything:** Simple questions are answered directly by **Gemini 4 Live** in the language you speak, waiting naturally until you finish speaking.
 - **Complex Tasks:** For coding, deep analysis, or long writing, **NOVA** says **"Checking, Director"** and calls **Gemini 3.8 Flash** once to get a thorough answer.
 - **Attach Photos, PDFs & Files (`+`):** Tap **`+`** in the bottom bar to attach a **Photo** (auto-optimized up to 1280px JPEG with EXIF stripped), **PDF Document**, or **Text/Code file**. NOVA analyzes it right away and answers any typed or spoken follow-up questions about it.
