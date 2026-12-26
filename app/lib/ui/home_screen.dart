@@ -110,71 +110,109 @@ class _HomeScreenState extends State<HomeScreen>
 
           return Padding(
             padding: const EdgeInsets.fromLTRB(14, 0, 14, 18),
-            child: _GlassPanel(
-              radius: 26,
-              padding: const EdgeInsets.all(18),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Text(
-                    'All Permissions — One Place',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: Color(0xFFF3F6FC)),
-                  ),
-                  const SizedBox(height: 6),
-                  const Text(
-                    'Grant voice, contacts & calls in one tap, or enable background overlay & battery.',
-                    style: TextStyle(fontSize: 12, color: Color(0xFF9AA4B5)),
-                  ),
-                  const SizedBox(height: 12),
-                  FilledButton.icon(
-                    onPressed: () async {
-                      final next = await widget.bridge.requestAllCorePermissions();
-                      if (ctx.mounted) setSheetState(() => perms = next);
-                      await _initAudioMode();
-                    },
-                    icon: Icon(mic && contacts && calls ? Icons.check_circle : Icons.bolt),
-                    label: Text(
-                      mic && contacts && calls
-                          ? 'Mic, Contacts & Calls Allowed'
-                          : 'Allow Mic, Contacts & Calls Together',
+            child: SingleChildScrollView(
+              child: _GlassPanel(
+                radius: 26,
+                padding: const EdgeInsets.all(18),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Text(
+                      'System Access & Direct Redirects',
+                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: Color(0xFFF3F6FC)),
                     ),
-                  ),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      const Expanded(
-                        child: Text('Siri Floating Glass & Multi-App Switch', style: TextStyle(fontSize: 13)),
+                    const SizedBox(height: 6),
+                    const Text(
+                      'Grant core permissions together, or jump straight to any Android toggle in 1 tap.',
+                      style: TextStyle(fontSize: 12, color: Color(0xFF9AA4B5)),
+                    ),
+                    const SizedBox(height: 12),
+                    FilledButton.icon(
+                      onPressed: () async {
+                        final next = await widget.bridge.requestAllCorePermissions();
+                        if (ctx.mounted) setSheetState(() => perms = next);
+                        await _initAudioMode();
+                      },
+                      icon: Icon(mic && contacts && calls ? Icons.check_circle : Icons.bolt),
+                      label: Text(
+                        mic && contacts && calls
+                            ? 'Mic, Contacts & Calls Allowed'
+                            : 'Allow Mic, Contacts & Calls Together',
                       ),
-                      OutlinedButton(
-                        onPressed: () async {
-                          await widget.bridge.requestOverlayPermission();
-                          await Future<void>.delayed(const Duration(milliseconds: 500));
-                          final next = await widget.bridge.hasOptionalPermissions();
-                          if (ctx.mounted) setSheetState(() => perms = next);
-                          await _refreshPermissions();
-                        },
-                        child: Text(overlay ? 'On' : 'Enable'),
-                      ),
-                    ],
-                  ),
-                  Row(
-                    children: [
-                      const Expanded(
-                        child: Text('Keep Wake Listening Awake', style: TextStyle(fontSize: 13)),
-                      ),
-                      OutlinedButton(
-                        onPressed: () async {
-                          await widget.bridge.requestIgnoreBatteryOptimizations();
-                          await Future<void>.delayed(const Duration(milliseconds: 500));
-                          final next = await widget.bridge.hasOptionalPermissions();
-                          if (ctx.mounted) setSheetState(() => perms = next);
-                        },
-                        child: Text(battery ? 'On' : 'Allow'),
-                      ),
-                    ],
-                  ),
-                ],
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        const Expanded(
+                          child: Text('Siri Floating Glass & Multi-App Switch', style: TextStyle(fontSize: 13)),
+                        ),
+                        OutlinedButton(
+                          onPressed: () async {
+                            await widget.bridge.requestOverlayPermission();
+                            await Future<void>.delayed(const Duration(milliseconds: 500));
+                            final next = await widget.bridge.hasOptionalPermissions();
+                            if (ctx.mounted) setSheetState(() => perms = next);
+                            await _refreshPermissions();
+                          },
+                          child: Text(overlay ? 'On' : 'Enable'),
+                        ),
+                      ],
+                    ),
+                    Row(
+                      children: [
+                        const Expanded(
+                          child: Text('Keep Wake Listening Awake', style: TextStyle(fontSize: 13)),
+                        ),
+                        OutlinedButton(
+                          onPressed: () async {
+                            await widget.bridge.requestIgnoreBatteryOptimizations();
+                            await Future<void>.delayed(const Duration(milliseconds: 500));
+                            final next = await widget.bridge.hasOptionalPermissions();
+                            if (ctx.mounted) setSheetState(() => perms = next);
+                          },
+                          child: Text(battery ? 'On' : 'Allow'),
+                        ),
+                      ],
+                    ),
+                    Row(
+                      children: [
+                        const Expanded(
+                          child: Text('Default Digital Assistant (Power Hold)', style: TextStyle(fontSize: 13)),
+                        ),
+                        OutlinedButton(
+                          onPressed: () => widget.bridge.requestAssistantRole(),
+                          child: const Text('Set'),
+                        ),
+                      ],
+                    ),
+                    const Divider(height: 20, color: Color(0x22FFFFFF)),
+                    const Text(
+                      'Direct Android System Redirects',
+                      style: TextStyle(fontSize: 12, color: Color(0xFF9AA4B5)),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        for (final item in const [
+                          ('App Permissions', 'app_permissions'),
+                          ('Sound & DND', 'dnd'),
+                          ('Display & Brightness', 'display'),
+                          ('Bluetooth', 'bluetooth'),
+                          ('Wi-Fi', 'wifi'),
+                          ('Notifications', 'notifications'),
+                          ('Location', 'location'),
+                        ])
+                          ActionChip(
+                            label: Text(item.$1, style: const TextStyle(fontSize: 11.5)),
+                            onPressed: () => widget.bridge.openSystemRedirect(item.$2),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ),
           );
@@ -815,6 +853,11 @@ class _HomeScreenState extends State<HomeScreen>
                               ),
                             ),
                           ),
+                        IconButton(
+                          tooltip: 'System Access & Redirects',
+                          icon: const Icon(Icons.verified_user_outlined, color: Color(0xFFD5DCE8), size: 21),
+                          onPressed: _openUnifiedSetupPanel,
+                        ),
                         IconButton(
                           icon: const Icon(Icons.tune_rounded, color: Color(0xFFE7ECF5)),
                           onPressed: () {

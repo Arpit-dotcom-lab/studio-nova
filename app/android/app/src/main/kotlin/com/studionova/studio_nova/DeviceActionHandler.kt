@@ -5,6 +5,7 @@ import android.app.ActivityOptions
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.app.SearchManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -20,6 +21,7 @@ import android.os.Bundle
 import android.os.Environment
 import android.os.StatFs
 import android.provider.AlarmClock
+import android.provider.CalendarContract
 import android.provider.ContactsContract
 import android.provider.MediaStore
 import android.provider.Settings
@@ -388,6 +390,24 @@ class DeviceActionHandler(
     fun openSystemPanel(panel: String): Map<String, Any> {
         val p = panel.lowercase().trim()
         val intent = when {
+            p.contains("overlay") || p.contains("floating") -> Intent(
+                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                Uri.parse("package:${context.packageName}")
+            )
+            p.contains("battery_opt") || p.contains("always_awake") -> Intent(
+                Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                Uri.parse("package:${context.packageName}")
+            )
+            p.contains("app_perm") || p.contains("app_info") || p == "permissions" -> Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.parse("package:${context.packageName}")
+            )
+            p.contains("default_assist") || p.contains("assistant") -> Intent(Settings.ACTION_VOICE_INPUT_SETTINGS)
+            p.contains("accessibility") -> Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+            p.contains("notification") -> Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+            }
+            p.contains("dnd") || p.contains("do not disturb") -> Intent("android.settings.ZEN_MODE_PRIORITY_SETTINGS")
             p.contains("wifi") || p.contains("wi-fi") -> {
                 if (Build.VERSION.SDK_INT >= 29) Intent(Settings.Panel.ACTION_WIFI)
                 else Intent(Settings.ACTION_WIFI_SETTINGS)
@@ -403,10 +423,120 @@ class DeviceActionHandler(
             p.contains("bluetooth") -> Intent(Settings.ACTION_BLUETOOTH_SETTINGS)
             p.contains("bright") || p.contains("display") -> Intent(Settings.ACTION_DISPLAY_SETTINGS)
             p.contains("battery") -> Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS)
+            p.contains("location") -> Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)
+            p.contains("storage") -> Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS)
+            p.contains("airplane") -> Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS)
             p.contains("nfc") && Build.VERSION.SDK_INT >= 29 -> Intent(Settings.Panel.ACTION_NFC)
             else -> Intent(Settings.ACTION_SETTINGS)
         }
-        return launchWithBalSupport(intent, "$panel settings")
+        return try {
+            launchWithBalSupport(intent, "$panel settings")
+        } catch (_: Exception) {
+            launchWithBalSupport(Intent(Settings.ACTION_SETTINGS), "Settings")
+        }
+    }
+
+    fun navigateMaps(destination: String, mode: String = "driving"): Map<String, Any> {
+        val cleanDest = destination.trim()
+        if (cleanDest.isEmpty()) return mapOf("ok" to false, "message" to "No destination provided.")
+        val m = mode.lowercase().trim()
+        val uri = if (m == "search" || m == "nearby") {
+            Uri.parse("geo:0,0?q=${Uri.encode(cleanDest)}")
+        } else {
+            val navMode = when {
+                m.contains("walk") -> "w"
+                m.contains("bike") || m.contains("cycle") -> "b"
+                else -> "d"
+            }
+            Uri.parse("google.navigation:q=${Uri.encode(cleanDest)}&mode=$navMode")
+        }
+        val intent = Intent(Intent.ACTION_VIEW, uri).apply {
+            `package` = "com.google.android.apps.maps"
+        }
+        val res = launchWithBalSupport(intent, "Maps: $cleanDest")
+        if (res["ok"] == true) return res
+        // Fallback to any map/browser handler if Google Maps package isn't installed
+        return launchWithBalSupport(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=${Uri.encode(cleanDest)}")), "Maps: $cleanDest")
+    }
+
+    fun addCalendarEvent(
+        title: String,
+        startEpochMs: Long? = null,
+        endEpochMs: Long? = null,
+        location: String? = null,
+        description: String? = null
+    ): Map<String, Any> {
+        val cleanTitle = title.trim().ifBlank { "Event" }
+        val intent = Intent(Intent.ACTION_INSERT).apply {
+            data = CalendarContract.Events.CONTENT_URI
+            putExtra(CalendarContract.Events.TITLE, cleanTitle)
+            if (startEpochMs != null && startEpochMs > 0L) {
+                putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, startEpochMs)
+                putExtra(
+                    CalendarContract.EXTRA_EVENT_END_TIME,
+                    if (endEpochMs != null && endEpochMs > startEpochMs) endEpochMs else startEpochMs + 3_600_000L
+                )
+            }
+            if (!location.isNullOrBlank()) putExtra(CalendarContract.Events.EVENT_LOCATION, location.trim())
+            if (!description.isNullOrBlank()) putExtra(CalendarContract.Events.DESCRIPTION, description.trim())
+        }
+        return launchWithBalSupport(intent, "Calendar event: $cleanTitle")
+    }
+
+    fun openCamera(mode: String = "photo"): Map<String, Any> {
+        val m = mode.lowercase().trim()
+        val intent = when {
+            m.contains("video") -> Intent(MediaStore.INTENT_ACTION_VIDEO_CAMERA)
+            m.contains("selfie") || m.contains("front") -> Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA).apply {
+                putExtra("android.intent.extras.CAMERA_FACING", 1)
+                putExtra("android.intent.extras.LENS_FACING_FRONT", 1)
+                putExtra("android.intent.extra.USE_FRONT_CAMERA", true)
+            }
+            else -> Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)
+        }
+        return launchWithBalSupport(intent, "Camera ($m)")
+    }
+
+    fun playMusic(query: String): Map<String, Any> {
+        val q = query.trim()
+        if (q.isEmpty()) return controlMedia("play_pause")
+        val intent = Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH).apply {
+            putExtra(MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/*")
+            putExtra(SearchManager.QUERY, q)
+        }
+        val res = launchWithBalSupport(intent, "Play $q")
+        if (res["ok"] == true) return res
+        return openWebsite("https://www.youtube.com/results?search_query=${Uri.encode(q)}")
+    }
+
+    fun setSoundMode(mode: String): Map<String, Any> {
+        val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val target = mode.lowercase().trim()
+        return try {
+            when {
+                target.contains("vibrate") -> {
+                    am.ringerMode = AudioManager.RINGER_MODE_VIBRATE
+                    mapOf("ok" to true, "message" to "Sound mode set to Vibrate.")
+                }
+                target.contains("normal") || target.contains("ring") || target.contains("sound") -> {
+                    am.ringerMode = AudioManager.RINGER_MODE_NORMAL
+                    mapOf("ok" to true, "message" to "Sound mode set to Normal Ring.")
+                }
+                target.contains("silent") || target.contains("mute") || target.contains("dnd") -> {
+                    am.ringerMode = AudioManager.RINGER_MODE_SILENT
+                    mapOf("ok" to true, "message" to "Sound mode set to Silent.")
+                }
+                else -> mapOf("ok" to false, "message" to "Unknown sound mode '$mode'.")
+            }
+        } catch (_: SecurityException) {
+            openSystemPanel("dnd")
+            mapOf(
+                "ok" to false,
+                "message" to "Android requires Do Not Disturb access for full Silent mode — I opened that Settings screen for you."
+            )
+        } catch (e: Exception) {
+            mapOf("ok" to false, "message" to "Could not change sound mode: ${e.message}")
+        }
     }
 
     fun setAlarmOrTimer(kind: String, hour: Int?, minute: Int?, seconds: Int?, label: String?): Map<String, Any> {

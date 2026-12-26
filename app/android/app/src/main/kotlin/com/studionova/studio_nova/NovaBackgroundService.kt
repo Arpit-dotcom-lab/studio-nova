@@ -737,6 +737,20 @@ class NovaBackgroundService : Service() {
             "control_media" -> actions.controlMedia(args.optString("action", "play_pause"))
             "get_device_status" -> actions.getDeviceStatus()
             "open_system_panel" -> actions.openSystemPanel(args.optString("panel", "wifi"))
+            "navigate_maps" -> actions.navigateMaps(
+                args.optString("destination"),
+                args.optString("mode", "driving")
+            )
+            "add_calendar_event" -> actions.addCalendarEvent(
+                args.optString("title", "Event"),
+                if (args.has("start_epoch_ms")) args.optLong("start_epoch_ms") else null,
+                if (args.has("end_epoch_ms")) args.optLong("end_epoch_ms") else null,
+                args.optString("location"),
+                args.optString("description")
+            )
+            "open_camera" -> actions.openCamera(args.optString("mode", "photo"))
+            "play_music" -> actions.playMusic(args.optString("query"))
+            "set_sound_mode" -> actions.setSoundMode(args.optString("mode", "vibrate"))
             "set_alarm_or_timer" -> actions.setAlarmOrTimer(
                 args.optString("kind", "timer"),
                 if (args.has("hour")) args.optInt("hour") else null,
@@ -953,9 +967,29 @@ $agentRule
                 "action" to "STRING"
             ), listOf("action")))
             .put(funcDecl("get_device_status", "Read current battery %, charging state, network type, free storage GB, volume %, and time.", emptyMap(), emptyList()))
-            .put(funcDecl("open_system_panel", "Open system quick settings panel: wifi, internet, bluetooth, volume, display, battery, nfc.", mapOf(
+            .put(funcDecl("open_system_panel", "Open or redirect straight to Android system/permission settings: wifi, internet, bluetooth, volume, display, battery, dnd, location, app_permissions, overlay, battery_optimization, default_assistant, notifications, accessibility.", mapOf(
                 "panel" to "STRING"
             ), listOf("panel")))
+            .put(funcDecl("navigate_maps", "Open Maps directions or nearby search for any address or place.", mapOf(
+                "destination" to "STRING",
+                "mode" to "STRING"
+            ), listOf("destination")))
+            .put(funcDecl("add_calendar_event", "Create a pre-filled Calendar event or reminder.", mapOf(
+                "title" to "STRING",
+                "start_epoch_ms" to "INTEGER",
+                "end_epoch_ms" to "INTEGER",
+                "location" to "STRING",
+                "description" to "STRING"
+            ), listOf("title")))
+            .put(funcDecl("open_camera", "Open the phone Camera in photo, selfie, or video mode.", mapOf(
+                "mode" to "STRING"
+            ), listOf("mode")))
+            .put(funcDecl("play_music", "Search and play a song, artist, or playlist on the phone.", mapOf(
+                "query" to "STRING"
+            ), listOf("query")))
+            .put(funcDecl("set_sound_mode", "Switch ringer/sound mode: normal, vibrate, or silent.", mapOf(
+                "mode" to "STRING"
+            ), listOf("mode")))
             .put(funcDecl("set_alarm_or_timer", "Set an alarm (hour/minute 24h) or countdown timer (seconds).", mapOf(
                 "kind" to "STRING",
                 "hour" to "INTEGER",

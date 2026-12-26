@@ -228,6 +228,10 @@ class MainActivity : FlutterActivity() {
                     pendingSharedPayload = null
                     result.success(payload)
                 }
+                "openSystemRedirect" -> {
+                    val target = call.argument<String>("target") ?: "app_permissions"
+                    result.success(actions.openSystemPanel(target))
+                }
                 "canDrawOverlays" -> result.success(Settings.canDrawOverlays(this))
                 "requestOverlayPermission" -> {
                     try {

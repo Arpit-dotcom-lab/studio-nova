@@ -28,7 +28,9 @@
 Ask NOVA to chain actions or run hands-free tasks:
 - **Multi-step workflows:** *"Find Rahul's number and draft a WhatsApp message"* or *"Write a summary of today's notes and save it as a PDF"*.
 - **Calls & Messages (Confirmed):** *"Call Mom"* or *"Send a WhatsApp message to Rahul saying I'll be there in 10 minutes"* (always confirms with you first).
-- **Hardware & System:** *"Turn flashlight on"*, *"Turn flashlight off"*, *"What's my battery and storage?"*, *"Open Wi-Fi panel"*, *"Set a 5 minute timer"*.
+- **Maps, Calendar, Music & Camera (Like Siri):** *"Directions to Mumbai Airport"*, *"Schedule a meeting tomorrow at 5 PM"*, *"Play lo-fi music"*, *"Open selfie camera"*, *"Open video camera"*.
+- **Hardware & System Redirects:** *"Turn flashlight on/off"*, *"Put phone on vibrate"*, *"What's my battery and storage?"*, *"Open Wi-Fi / Display / DND / App permissions"*, *"Set a 5 minute timer"*.
+- **All Permissions in One Shield Panel:** Tap the shield icon in the top-right bar anytime to grant all core permissions at once or jump directly to any Android system toggle.
 - **Instant PDFs:** Creates formatted A4 PDFs directly in `Downloads/NOVA/` with 1-tap Open & Share.
 - **View Live in Antigravity IDE:** Open this workspace in Antigravity, run `python3 ide-bridge/nova_ide_bridge.py`, and link it in Settings.
 

@@ -387,6 +387,53 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     ),
                   ],
                 ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'Default Assistant (Power/Gesture)',
+                        style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500),
+                      ),
+                    ),
+                    OutlinedButton(
+                      onPressed: () => widget.bridge.requestAssistantRole(),
+                      child: const Text('Set'),
+                    ),
+                  ],
+                ),
+                const Divider(height: 22),
+                const Text(
+                  'Direct System Redirects (1-Tap to Android Settings)',
+                  style: TextStyle(fontSize: 12, color: Color(0xFF9AA4B5)),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    ActionChip(
+                      label: const Text('App Permissions', style: TextStyle(fontSize: 11.5)),
+                      onPressed: () => widget.bridge.openSystemRedirect('app_permissions'),
+                    ),
+                    ActionChip(
+                      label: const Text('Sound & DND', style: TextStyle(fontSize: 11.5)),
+                      onPressed: () => widget.bridge.openSystemRedirect('dnd'),
+                    ),
+                    ActionChip(
+                      label: const Text('Display & Brightness', style: TextStyle(fontSize: 11.5)),
+                      onPressed: () => widget.bridge.openSystemRedirect('display'),
+                    ),
+                    ActionChip(
+                      label: const Text('Wi-Fi & Bluetooth', style: TextStyle(fontSize: 11.5)),
+                      onPressed: () => widget.bridge.openSystemRedirect('wifi'),
+                    ),
+                    ActionChip(
+                      label: const Text('Location', style: TextStyle(fontSize: 11.5)),
+                      onPressed: () => widget.bridge.openSystemRedirect('location'),
+                    ),
+                  ],
+                ),
               ],
             ),
           ),

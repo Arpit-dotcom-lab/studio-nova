@@ -197,7 +197,7 @@ class NativeBridge {
 
   Future<String> getAppVersion() async {
     final res = await _channel.invokeMethod<Map>('getAppVersion');
-    return (res?['versionName'] as String?) ?? '1.2.1';
+    return (res?['versionName'] as String?) ?? '1.3.0';
   }
 
   Future<Map<String, dynamic>> createPdf(String title, String body) async {
@@ -253,6 +253,11 @@ class NativeBridge {
   Future<Map<String, dynamic>?> consumePendingShare() async {
     final res = await _channel.invokeMethod<Map>('consumePendingShare');
     if (res == null) return null;
+    return _mapResult(res);
+  }
+
+  Future<Map<String, dynamic>> openSystemRedirect(String target) async {
+    final res = await _channel.invokeMethod<Map>('openSystemRedirect', {'target': target});
     return _mapResult(res);
   }
 

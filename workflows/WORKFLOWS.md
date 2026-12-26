@@ -25,9 +25,10 @@ flowchart LR
 
 ## Available Device & System Tools
 - **Communication (Confirmed):** `find_contact`, `send_message` (WhatsApp / SMS / Email), `make_call`
-- **Hardware & Media:** `toggle_flashlight`, `control_volume`, `control_media`
+- **Hardware & Media:** `toggle_flashlight`, `control_volume`, `control_media`, `set_sound_mode`, `play_music`, `open_camera`
+- **Navigation & Schedule:** `navigate_maps`, `add_calendar_event`, `set_alarm_or_timer`
 - **Documents & Notes:** `create_pdf` (saved in `Downloads/NOVA/`), `open_pdf`, `create_note`, `search_files`
-- **System & Apps:** `get_device_status`, `open_system_panel`, `set_alarm_or_timer`, `open_app`, `open_website`
+- **System & Direct Redirects:** `get_device_status`, `open_system_panel` (direct redirects to Wi-Fi, Bluetooth, Display, DND, App Permissions, Overlay, Battery Optimization, Default Assistant), `open_app`, `open_website`, `go_to_sleep`
 
 ## Connect Phone to Antigravity IDE (Live Viewing)
 1. Open `/Users/arpitkumar/.gemini/antigravity/scratch/nova` as your workspace in Antigravity IDE.
