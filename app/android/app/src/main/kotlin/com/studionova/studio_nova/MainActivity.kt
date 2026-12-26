@@ -43,11 +43,14 @@ class MainActivity : FlutterActivity() {
     private val permRequestCode = 9001
     private val pickAttachmentCode = 9002
     private val assistantRoleCode = 9003
+    private val allPermsRequestCode = 9005
 
     private lateinit var keystore: KeystoreHelper
     private lateinit var actions: DeviceActionHandler
     private var pendingPermResult: MethodChannel.Result? = null
+    private var pendingAllPermsResult: MethodChannel.Result? = null
     private var pendingPickResult: MethodChannel.Result? = null
+    private var pendingSharedPayload: Map<String, Any>? = null
 
     private fun hasRecordAudio(): Boolean =
         ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) ==
@@ -66,15 +69,53 @@ class MainActivity : FlutterActivity() {
     override fun onResume() {
         super.onResume()
         isUiVisible = true
-        val act = intent?.action
+        val incoming = intent
+        val act = incoming?.action
         if (act == Intent.ACTION_ASSIST || act == "android.intent.action.VOICE_COMMAND") {
-            intent?.action = null
+            incoming?.action = null
             if (hasRecordAudio()) {
                 ensureServiceStarted()
                 Handler(Looper.getMainLooper()).postDelayed({
                     NovaBackgroundService.instance?.startLiveSession()
                 }, 120)
             }
+        } else if (act == Intent.ACTION_SEND) {
+            handleIncomingShareIntent(incoming)
+        }
+    }
+
+    private fun handleIncomingShareIntent(incoming: Intent) {
+        incoming.action = null
+        val sharedText = incoming.getStringExtra(Intent.EXTRA_TEXT)
+        @Suppress("DEPRECATION")
+        val streamUri = incoming.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
+        if (!sharedText.isNullOrBlank()) {
+            val payload = mapOf(
+                "ok" to true,
+                "kind" to "text",
+                "name" to "Shared message",
+                "mimeType" to "text/plain",
+                "originalBytes" to sharedText.length,
+                "optimizedBytes" to sharedText.length,
+                "textContent" to sharedText
+            )
+            deliverSharedPayload(payload)
+        } else if (streamUri != null) {
+            thread(start = true, name = "NovaShareIntake") {
+                val payload = processPickedUri(streamUri)
+                if (payload["ok"] == true) {
+                    Handler(Looper.getMainLooper()).post { deliverSharedPayload(payload) }
+                }
+            }
+        }
+    }
+
+    private fun deliverSharedPayload(payload: Map<String, Any>) {
+        val sink = NovaBackgroundService.uiEventSink
+        if (sink != null) {
+            sink(mapOf("type" to "shared_content", "attachment" to payload))
+        } else {
+            pendingSharedPayload = payload
         }
     }
 
@@ -159,6 +200,33 @@ class MainActivity : FlutterActivity() {
                         pendingPermResult = result
                         ActivityCompat.requestPermissions(this, needed.toTypedArray(), permRequestCode)
                     }
+                }
+                "requestAllCorePermissions" -> {
+                    val needed = ArrayList<String>()
+                    if (!hasRecordAudio()) needed.add(Manifest.permission.RECORD_AUDIO)
+                    if (Build.VERSION.SDK_INT >= 33 &&
+                        ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                    ) {
+                        needed.add(Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                    if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+                        needed.add(Manifest.permission.READ_CONTACTS)
+                    }
+                    if (ContextCompat.checkSelfPermission(this, Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) {
+                        needed.add(Manifest.permission.CALL_PHONE)
+                    }
+                    if (needed.isEmpty()) {
+                        ensureServiceStarted()
+                        result.success(buildPermissionsMap())
+                    } else {
+                        pendingAllPermsResult = result
+                        ActivityCompat.requestPermissions(this, needed.toTypedArray(), allPermsRequestCode)
+                    }
+                }
+                "consumePendingShare" -> {
+                    val payload = pendingSharedPayload
+                    pendingSharedPayload = null
+                    result.success(payload)
                 }
                 "canDrawOverlays" -> result.success(Settings.canDrawOverlays(this))
                 "requestOverlayPermission" -> {
@@ -351,18 +419,7 @@ class MainActivity : FlutterActivity() {
                         mainHandler.post { result.success(res) }
                     }
                 }
-                "hasOptionalPermissions" -> {
-                    val contacts = ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
-                    val callPhone = ContextCompat.checkSelfPermission(this, Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED
-                    result.success(
-                        mapOf(
-                            "contacts" to contacts,
-                            "callPhone" to callPhone,
-                            "overlay" to Settings.canDrawOverlays(this),
-                            "mic" to hasRecordAudio()
-                        )
-                    )
-                }
+                "hasOptionalPermissions" -> result.success(buildPermissionsMap())
                 "requestOptionalPermissions" -> {
                     val perms = arrayListOf<String>()
                     if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
@@ -572,6 +629,18 @@ class MainActivity : FlutterActivity() {
         )
     }
 
+    private fun buildPermissionsMap(): Map<String, Boolean> {
+        val contacts = ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
+        val callPhone = ContextCompat.checkSelfPermission(this, Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED
+        return mapOf(
+            "mic" to hasRecordAudio(),
+            "overlay" to Settings.canDrawOverlays(this),
+            "contacts" to contacts,
+            "callPhone" to callPhone,
+            "battery" to (getSystemService(Context.POWER_SERVICE) as PowerManager).isIgnoringBatteryOptimizations(packageName)
+        )
+    }
+
     override fun onRequestPermissionsResult(
         requestCode: Int,
         permissions: Array<out String>,
@@ -585,6 +654,12 @@ class MainActivity : FlutterActivity() {
             }
             pendingPermResult?.success(micGranted)
             pendingPermResult = null
+        } else if (requestCode == allPermsRequestCode) {
+            if (hasRecordAudio()) {
+                ensureServiceStarted()
+            }
+            pendingAllPermsResult?.success(buildPermissionsMap())
+            pendingAllPermsResult = null
         }
     }
 

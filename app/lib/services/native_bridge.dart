@@ -244,6 +244,18 @@ class NativeBridge {
     return (await _channel.invokeMethod<bool>('requestOptionalPermissions')) ?? false;
   }
 
+  Future<Map<String, bool>> requestAllCorePermissions() async {
+    final res = await _channel.invokeMethod<Map>('requestAllCorePermissions');
+    if (res == null) return {};
+    return res.map((k, v) => MapEntry(k.toString(), v == true));
+  }
+
+  Future<Map<String, dynamic>?> consumePendingShare() async {
+    final res = await _channel.invokeMethod<Map>('consumePendingShare');
+    if (res == null) return null;
+    return _mapResult(res);
+  }
+
   Future<void> startLiveSession({String? assistantName, String? preferredModel}) async {
     await _channel.invokeMethod('startLiveSession', {
       'assistantName': ?assistantName,

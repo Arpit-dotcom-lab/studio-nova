@@ -30,6 +30,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   bool _outsideRestrictedRegion = false;
   bool _privacyAccepted = false;
   bool _micGranted = false;
+  bool _contactsGranted = false;
+  bool _callPhoneGranted = false;
   bool _overlayGranted = false;
   bool _batteryGranted = false;
   bool _testingKey = false;
@@ -49,13 +51,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   Future<void> _checkExistingPermission() async {
     try {
-      final granted = await widget.bridge.hasMicPermission();
-      final overlay = await widget.bridge.canDrawOverlays();
+      final perms = await widget.bridge.hasOptionalPermissions();
       final battery = await widget.bridge.isIgnoringBatteryOptimizations();
       if (mounted) {
         setState(() {
-          _micGranted = granted;
-          _overlayGranted = overlay;
+          _micGranted = perms['mic'] == true;
+          _contactsGranted = perms['contacts'] == true;
+          _callPhoneGranted = perms['callPhone'] == true;
+          _overlayGranted = perms['overlay'] == true;
           _batteryGranted = battery;
         });
       }
@@ -68,16 +71,20 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     super.dispose();
   }
 
-  Future<void> _requestMic() async {
-    final granted = await widget.bridge.requestPermissions();
+  Future<void> _requestAllBasicPermissions() async {
+    final res = await widget.bridge.requestAllCorePermissions();
     if (!mounted) return;
-    setState(() => _micGranted = granted);
-    if (!granted) {
+    setState(() {
+      _micGranted = res['mic'] ?? _micGranted;
+      _contactsGranted = res['contacts'] ?? _contactsGranted;
+      _callPhoneGranted = res['callPhone'] ?? _callPhoneGranted;
+      _overlayGranted = res['overlay'] ?? _overlayGranted;
+      _batteryGranted = res['battery'] ?? _batteryGranted;
+    });
+    if (!_micGranted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: const Text(
-            'Choose "While using the app" for Microphone — or tap App Settings / Skip for now.',
-          ),
+          content: const Text('Tap App Permissions if you declined Microphone, or continue to setup.'),
           action: SnackBarAction(
             label: 'App Settings',
             onPressed: () => widget.bridge.openAppSettings(),
@@ -298,73 +305,89 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            'Set Up Voice & Siri-Style Control',
+            'One-Screen Permissions',
             style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 6),
           const Text(
-            'You never need to delete or reinstall this app — you can change any permission later from Settings.',
+            'Allow everything in one step — or skip any item and change it later.',
             style: TextStyle(fontSize: 13, color: Color(0xFF9AA4B5)),
           ),
-          const SizedBox(height: 14),
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: Icon(
-              _micGranted ? Icons.check_circle : Icons.mic_none,
-              color: _micGranted ? const Color(0xFF83D9BA) : null,
+          const SizedBox(height: 16),
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.05),
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
             ),
-            title: const Text('1. Microphone Access (Required for Voice)'),
-            subtitle: const Text(
-              'Tap Grant below and choose "While using the app". Audio stays local until you say your wake name.',
-            ),
-            trailing: FilledButton.tonal(
-              onPressed: _requestMic,
-              child: Text(_micGranted ? 'Granted' : 'Allow'),
-            ),
-          ),
-          if (!_micGranted)
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton.icon(
-                onPressed: () async {
-                  await widget.bridge.openAppSettings();
-                  await Future<void>.delayed(const Duration(milliseconds: 500));
-                  await _checkExistingPermission();
-                },
-                icon: const Icon(Icons.settings_outlined, size: 17),
-                label: const Text('Open App Permissions'),
-              ),
-            ),
-          const Divider(height: 20),
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: Icon(
-              _overlayGranted ? Icons.check_circle : Icons.layers_outlined,
-              color: _overlayGranted ? const Color(0xFF83D9BA) : const Color(0xFFE5B980),
-            ),
-            title: const Text('2. Siri Floating Glass + Seamless App Switching'),
-            subtitle: const Text(
-              'Allows NOVA to show a Siri-style floating pill and open WhatsApp → Instagram → Snapchat back-to-back.',
-            ),
-            trailing: OutlinedButton(
-              onPressed: _requestOverlay,
-              child: Text(_overlayGranted ? 'Enabled' : 'Enable'),
-            ),
-          ),
-          const Divider(height: 20),
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: Icon(
-              _batteryGranted ? Icons.check_circle : Icons.battery_saver_outlined,
-              color: _batteryGranted ? const Color(0xFF83D9BA) : null,
-            ),
-            title: const Text('3. Stay Awake After Closing (Optional)'),
-            subtitle: const Text(
-              'Keeps wake listening running in background even when you are in other apps.',
-            ),
-            trailing: OutlinedButton(
-              onPressed: _requestBattery,
-              child: Text(_batteryGranted ? 'Allowed' : 'Allow'),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                FilledButton.icon(
+                  onPressed: _requestAllBasicPermissions,
+                  icon: Icon(_micGranted && _contactsGranted && _callPhoneGranted ? Icons.check_circle : Icons.bolt),
+                  label: Text(
+                    _micGranted && _contactsGranted && _callPhoneGranted
+                        ? 'All Basic Permissions Ready'
+                        : 'Allow Mic, Contacts, Calls & Alerts Together',
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    _permBadge('Microphone', _micGranted),
+                    _permBadge('Contacts & Calls', _contactsGranted && _callPhoneGranted),
+                  ],
+                ),
+                if (!_micGranted) ...[
+                  const SizedBox(height: 6),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      onPressed: () async {
+                        await widget.bridge.openAppSettings();
+                        await Future<void>.delayed(const Duration(milliseconds: 500));
+                        await _checkExistingPermission();
+                      },
+                      icon: const Icon(Icons.settings_outlined, size: 16),
+                      label: const Text('Open App Settings'),
+                    ),
+                  ),
+                ],
+                const Divider(height: 22),
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'Siri Floating Pill & App Switching',
+                        style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500),
+                      ),
+                    ),
+                    OutlinedButton(
+                      onPressed: _requestOverlay,
+                      child: Text(_overlayGranted ? 'On' : 'Enable'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'Keep Wake Listening in Background',
+                        style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500),
+                      ),
+                    ),
+                    OutlinedButton(
+                      onPressed: _requestBattery,
+                      child: Text(_batteryGranted ? 'On' : 'Allow'),
+                    ),
+                  ],
+                ),
+              ],
             ),
           ),
           const SizedBox(height: 22),
@@ -378,13 +401,24 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               Expanded(
                 child: FilledButton(
                   onPressed: () => setState(() => _step = 3),
-                  child: Text(_micGranted ? 'Continue' : 'Continue Anyway (Enable Later)'),
+                  child: const Text('Continue'),
                 ),
               ),
             ],
           ),
         ],
       ),
+    );
+  }
+
+  Widget _permBadge(String label, bool granted) {
+    return Chip(
+      avatar: Icon(
+        granted ? Icons.check_circle : Icons.radio_button_unchecked,
+        size: 15,
+        color: granted ? const Color(0xFF83D9BA) : const Color(0xFF9AA4B5),
+      ),
+      label: Text(label, style: const TextStyle(fontSize: 12)),
     );
   }
 

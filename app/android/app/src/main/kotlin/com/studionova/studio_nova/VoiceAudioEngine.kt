@@ -47,7 +47,7 @@ class VoiceAudioEngine(
     private val playbackEpoch = AtomicInteger(0)
 
     @Volatile
-    private var wakeThreshold: Float = 0.45f
+    private var wakeThreshold: Float = 0.50f
 
     @Volatile
     private var wakeWordEnabled: Boolean = true
@@ -297,7 +297,8 @@ class VoiceAudioEngine(
                             if (wakeAccumCount == wakeAccum.size) {
                                 wakeAccumCount = 0
                                 val (score, triggered) = detector.processChunk(wakeAccum, wakeThreshold)
-                                if (triggered) {
+                                // Require clear vocal energy (>= 110 RMS) so faint room hum doesn't wake while sleeping
+                                if (triggered && rms >= 110.0) {
                                     onEvent(mapOf("type" to "wake_word", "score" to score.toDouble()))
                                 }
                             }

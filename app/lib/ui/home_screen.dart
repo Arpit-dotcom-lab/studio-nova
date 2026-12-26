@@ -70,6 +70,117 @@ class _HomeScreenState extends State<HomeScreen>
     _audioSub = widget.bridge.audioEvents.listen(_onNativeAudioEvent);
     _initAudioMode();
     _loadInitialWorkflow();
+    _consumeSharedIntake();
+  }
+
+  Future<void> _consumeSharedIntake() async {
+    final shared = await widget.bridge.consumePendingShare();
+    if (shared != null && mounted) {
+      await _acceptSharedPayload(shared);
+    }
+  }
+
+  Future<void> _acceptSharedPayload(Map<String, dynamic> map) async {
+    final att = PickedAttachment.fromMap(map);
+    if (att == null || !mounted) return;
+    setState(() {
+      _attachment = att;
+      _attachmentSummary = null;
+      _lastTranscript = 'Received ${att.name}. Reading & analyzing...';
+    });
+    await _analyzeAttachedFile(
+      attachment: att,
+      question: 'Summarize and explain what was shared with me so I can reply or ask questions.',
+    );
+  }
+
+  Future<void> _openUnifiedSetupPanel() async {
+    var perms = await widget.bridge.hasOptionalPermissions();
+    if (!mounted) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          final mic = perms['mic'] == true;
+          final contacts = perms['contacts'] == true;
+          final calls = perms['callPhone'] == true;
+          final overlay = perms['overlay'] == true;
+          final battery = perms['battery'] == true;
+
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(14, 0, 14, 18),
+            child: _GlassPanel(
+              radius: 26,
+              padding: const EdgeInsets.all(18),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Text(
+                    'All Permissions — One Place',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: Color(0xFFF3F6FC)),
+                  ),
+                  const SizedBox(height: 6),
+                  const Text(
+                    'Grant voice, contacts & calls in one tap, or enable background overlay & battery.',
+                    style: TextStyle(fontSize: 12, color: Color(0xFF9AA4B5)),
+                  ),
+                  const SizedBox(height: 12),
+                  FilledButton.icon(
+                    onPressed: () async {
+                      final next = await widget.bridge.requestAllCorePermissions();
+                      if (ctx.mounted) setSheetState(() => perms = next);
+                      await _initAudioMode();
+                    },
+                    icon: Icon(mic && contacts && calls ? Icons.check_circle : Icons.bolt),
+                    label: Text(
+                      mic && contacts && calls
+                          ? 'Mic, Contacts & Calls Allowed'
+                          : 'Allow Mic, Contacts & Calls Together',
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      const Expanded(
+                        child: Text('Siri Floating Glass & Multi-App Switch', style: TextStyle(fontSize: 13)),
+                      ),
+                      OutlinedButton(
+                        onPressed: () async {
+                          await widget.bridge.requestOverlayPermission();
+                          await Future<void>.delayed(const Duration(milliseconds: 500));
+                          final next = await widget.bridge.hasOptionalPermissions();
+                          if (ctx.mounted) setSheetState(() => perms = next);
+                          await _refreshPermissions();
+                        },
+                        child: Text(overlay ? 'On' : 'Enable'),
+                      ),
+                    ],
+                  ),
+                  Row(
+                    children: [
+                      const Expanded(
+                        child: Text('Keep Wake Listening Awake', style: TextStyle(fontSize: 13)),
+                      ),
+                      OutlinedButton(
+                        onPressed: () async {
+                          await widget.bridge.requestIgnoreBatteryOptimizations();
+                          await Future<void>.delayed(const Duration(milliseconds: 500));
+                          final next = await widget.bridge.hasOptionalPermissions();
+                          if (ctx.mounted) setSheetState(() => perms = next);
+                        },
+                        child: Text(battery ? 'On' : 'Allow'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
   }
 
   Future<void> _loadInitialWorkflow() async {
@@ -195,6 +306,11 @@ class _HomeScreenState extends State<HomeScreen>
             'downloadsPath': event['downloadsPath']?.toString() ?? '',
           };
         });
+      case 'shared_content':
+        final attMap = event['attachment'];
+        if (attMap is Map) {
+          _acceptSharedPayload(attMap.map((k, v) => MapEntry(k.toString(), v)));
+        }
       case 'error':
         final msg = event['message'] as String?;
         if (msg != null && mounted) {
@@ -756,35 +872,10 @@ class _HomeScreenState extends State<HomeScreen>
                   if (!_micGranted || !_overlayGranted)
                     Padding(
                       padding: const EdgeInsets.only(top: 10),
-                      child: Wrap(
-                        spacing: 8,
-                        runSpacing: 6,
-                        alignment: WrapAlignment.center,
-                        children: [
-                          if (!_micGranted)
-                            ActionChip(
-                              avatar: const Icon(Icons.mic_outlined, size: 15),
-                              label: const Text('Allow Mic', style: TextStyle(fontSize: 12)),
-                              onPressed: () async {
-                                final ok = await widget.bridge.requestPermissions();
-                                if (!ok) {
-                                  await widget.bridge.openAppSettings();
-                                }
-                                await _initAudioMode();
-                              },
-                            ),
-                          if (!_overlayGranted)
-                            ActionChip(
-                              avatar: const Icon(Icons.layers_outlined, size: 15, color: Color(0xFFE5B980)),
-                              label: const Text('Enable Siri Overlay & Multi-App Switch', style: TextStyle(fontSize: 12)),
-                              onPressed: () async {
-                                await widget.bridge.requestOverlayPermission();
-                                await Future<void>.delayed(const Duration(milliseconds: 500));
-                                final ok = await widget.bridge.canDrawOverlays();
-                                if (mounted) setState(() => _overlayGranted = ok);
-                              },
-                            ),
-                        ],
+                      child: ActionChip(
+                        avatar: const Icon(Icons.tune_rounded, size: 15, color: Color(0xFFE5B980)),
+                        label: const Text('Permissions Setup (One Tap)', style: TextStyle(fontSize: 12)),
+                        onPressed: _openUnifiedSetupPanel,
                       ),
                     ),
                   const Spacer(),

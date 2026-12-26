@@ -20,6 +20,8 @@
 - **Complex Tasks:** For coding, deep analysis, or long writing, **NOVA** says **"Let me check that."** and calls **Gemini 3.8 Flash** once to get a thorough answer.
 - **Attach Photos, PDFs & Files (`+`):** Tap **`+`** in the bottom bar to attach a **Photo** (auto-optimized up to 1280px JPEG with EXIF stripped), **PDF Document**, or **Text/Code file**. NOVA analyzes it right away and answers any typed or spoken follow-up questions about it.
 - **Interrupt Anytime:** Just start speaking over NOVA (or tap the glass lens while it speaks) to stop it mid-sentence.
+- **Voice Sleep Command:** Say **"Go to sleep"** (or **"Stop listening"**) anytime — NOVA stops talking right away, returns to silent offline wake standby, and will not interrupt again until you call its wake name (auto-sleeps after 15 seconds of silence too).
+- **Share Any Message/Photo/PDF to NOVA:** Inside WhatsApp, Chrome, or Files, tap Android's **Share → NOVA by Arpit** to analyze and answer questions about what you shared.
 - **Mute / Sleep:** Tap **Mute** to pause the microphone completely, or **Sleep** to return to offline wake-word listening.
 
 ## 3. Advanced Antigravity Workflows & System Control

@@ -505,7 +505,7 @@ void main() {
   group('AppSettings Custom Wake Name', () {
     test('keeps wake-word active for custom names like Jennifer and sets responsive default threshold', () {
       final defaultCfg = AppSettings();
-      expect(defaultCfg.wakeThreshold, equals(0.45));
+      expect(defaultCfg.wakeThreshold, equals(0.50));
       expect(defaultCfg.isWakeWordActive, isTrue);
       expect(defaultCfg.isNovaWakeModelActive, isTrue);
 

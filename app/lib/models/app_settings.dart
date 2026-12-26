@@ -49,7 +49,7 @@ class AppSettings {
     this.privacyAccepted = false,
     this.onboardingCompleted = false,
     this.wakeWordEnabled = true,
-    this.wakeThreshold = 0.45,
+    this.wakeThreshold = 0.50,
     this.muted = false,
     this.preferredLiveModel = 'gemini-4-live',
     this.preferredHelperModel = 'gemini-3.8-flash',
@@ -147,7 +147,7 @@ class AppSettings {
         privacyAccepted: map['privacyAccepted'] as bool? ?? false,
         onboardingCompleted: map['onboardingCompleted'] as bool? ?? false,
         wakeWordEnabled: map['wakeWordEnabled'] as bool? ?? true,
-        wakeThreshold: (map['wakeThreshold'] as num?)?.toDouble() ?? 0.45,
+        wakeThreshold: (map['wakeThreshold'] as num?)?.toDouble() ?? 0.50,
         muted: map['muted'] as bool? ?? false,
         preferredLiveModel: (map['preferredLiveModel'] as String?)?.trim().isNotEmpty == true
             ? (map['preferredLiveModel'] as String).trim()
