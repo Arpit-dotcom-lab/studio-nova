@@ -197,7 +197,55 @@ class NativeBridge {
 
   Future<String> getAppVersion() async {
     final res = await _channel.invokeMethod<Map>('getAppVersion');
-    return (res?['versionName'] as String?) ?? '1.0.8';
+    return (res?['versionName'] as String?) ?? '1.2.0';
+  }
+
+  Future<Map<String, dynamic>> createPdf(String title, String body) async {
+    final res = await _channel.invokeMethod<Map>('createPdf', {'title': title, 'body': body});
+    return _mapResult(res);
+  }
+
+  Future<Map<String, dynamic>> openPdf(String localPath) async {
+    final res = await _channel.invokeMethod<Map>('openPdf', {'localPath': localPath});
+    return _mapResult(res);
+  }
+
+  Future<Map<String, dynamic>> sharePdf(String localPath) async {
+    final res = await _channel.invokeMethod<Map>('sharePdf', {'localPath': localPath});
+    return _mapResult(res);
+  }
+
+  Future<Map<String, dynamic>> toggleFlashlight(bool enabled) async {
+    final res = await _channel.invokeMethod<Map>('toggleFlashlight', {'enabled': enabled});
+    return _mapResult(res);
+  }
+
+  Future<Map<String, dynamic>> getWorkflowSnapshot() async {
+    final res = await _channel.invokeMethod<Map>('getWorkflowSnapshot');
+    return _mapResult(res);
+  }
+
+  Future<String> exportWorkflowMarkdown() async {
+    return (await _channel.invokeMethod<String>('exportWorkflowMarkdown')) ?? '';
+  }
+
+  Future<Map<String, dynamic>> testIdeBridge(String url) async {
+    final res = await _channel.invokeMethod<Map>('testIdeBridge', {'url': url});
+    return _mapResult(res);
+  }
+
+  Future<Map<String, bool>> hasOptionalPermissions() async {
+    final res = await _channel.invokeMethod<Map>('hasOptionalPermissions');
+    if (res == null) return {};
+    return res.map((k, v) => MapEntry(k.toString(), v == true));
+  }
+
+  Future<bool> requestOptionalPermissions() async {
+    return (await _channel.invokeMethod<bool>('requestOptionalPermissions')) ?? false;
+  }
+
+  Future<bool> openAccessibilitySettings() async {
+    return (await _channel.invokeMethod<bool>('openAccessibilitySettings')) ?? false;
   }
 
   Future<void> startLiveSession({String? assistantName, String? preferredModel}) async {

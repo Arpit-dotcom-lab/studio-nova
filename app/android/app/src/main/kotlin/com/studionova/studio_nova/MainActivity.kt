@@ -132,6 +132,7 @@ class MainActivity : FlutterActivity() {
                     result.success(json)
                 }
                 "deleteAllData" -> {
+                    NovaBackgroundService.instance?.workflowBridge?.clearHistory()
                     startService(
                         Intent(this, NovaBackgroundService::class.java)
                             .setAction(NovaBackgroundService.ACTION_STOP_SERVICE)
@@ -314,6 +315,82 @@ class MainActivity : FlutterActivity() {
                     val text = call.argument<String>("text") ?: "Let me check that."
                     NovaBackgroundService.instance?.audioEngine?.speakCue(text)
                     result.success(true)
+                }
+                "toggleFlashlight" -> {
+                    val enabled = call.argument<Boolean>("enabled") ?: true
+                    result.success(actions.setFlashlight(enabled))
+                }
+                "createPdf" -> {
+                    val title = call.argument<String>("title").orEmpty()
+                    val body = call.argument<String>("body").orEmpty()
+                    result.success(actions.createPdfDocument(title, body))
+                }
+                "openPdf" -> {
+                    val path = call.argument<String>("localPath").orEmpty()
+                    result.success(actions.openPdfDocument(path))
+                }
+                "sharePdf" -> {
+                    val path = call.argument<String>("localPath").orEmpty()
+                    result.success(actions.sharePdfDocument(path))
+                }
+                "getWorkflowSnapshot" -> {
+                    val snap = NovaBackgroundService.instance?.workflowBridge?.getCurrentSnapshot()
+                        ?: mapOf("status" to "idle", "goal" to "", "steps" to emptyList<Any>())
+                    result.success(snap)
+                }
+                "exportWorkflowMarkdown" -> {
+                    val md = NovaBackgroundService.instance?.workflowBridge?.exportHistoryMarkdown() ?: "# NOVA Workflow History\n\nNo workflows recorded yet."
+                    result.success(md)
+                }
+                "testIdeBridge" -> {
+                    val url = call.argument<String>("url").orEmpty()
+                    val bridge = NovaBackgroundService.instance?.workflowBridge ?: IdeWorkflowBridge(this) {}
+                    val mainHandler = Handler(Looper.getMainLooper())
+                    thread(start = true, name = "NovaIdeTest") {
+                        val res = bridge.testIdeBridgeConnection(url)
+                        mainHandler.post { result.success(res) }
+                    }
+                }
+                "hasOptionalPermissions" -> {
+                    val contacts = ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
+                    val callPhone = ContextCompat.checkSelfPermission(this, Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED
+                    val sendSms = ContextCompat.checkSelfPermission(this, Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED
+                    result.success(
+                        mapOf(
+                            "contacts" to contacts,
+                            "callPhone" to callPhone,
+                            "sendSms" to sendSms,
+                            "accessibility" to (NovaAccessibilityService.instance != null),
+                            "overlay" to Settings.canDrawOverlays(this),
+                            "mic" to hasRecordAudio()
+                        )
+                    )
+                }
+                "requestOptionalPermissions" -> {
+                    val perms = arrayListOf<String>()
+                    if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+                        perms.add(Manifest.permission.READ_CONTACTS)
+                    }
+                    if (ContextCompat.checkSelfPermission(this, Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) {
+                        perms.add(Manifest.permission.CALL_PHONE)
+                    }
+                    if (ContextCompat.checkSelfPermission(this, Manifest.permission.SEND_SMS) != PackageManager.PERMISSION_GRANTED) {
+                        perms.add(Manifest.permission.SEND_SMS)
+                    }
+                    if (perms.isEmpty()) {
+                        result.success(true)
+                    } else {
+                        ActivityCompat.requestPermissions(this, perms.toTypedArray(), 9004)
+                        result.success(true)
+                    }
+                }
+                "openAccessibilitySettings" -> {
+                    try {
+                        startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                        result.success(true)
+                    } catch (_: Exception) {
+                        result.success(false)
+                    }
                 }
                 "pickAttachment" -> {
                     val kind = call.argument<String>("kind") ?: "any"

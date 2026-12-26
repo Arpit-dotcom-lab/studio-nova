@@ -62,6 +62,7 @@ void main() {
     test('requires confirmation for destructive, send, buy, install, or terminal actions', () {
       expect(SafetyGuard.requiresConfirmation('delete_file', {'path': 'a.txt'}), isTrue);
       expect(SafetyGuard.requiresConfirmation('send_email', {'to': 'x@y.com'}), isTrue);
+      expect(SafetyGuard.requiresConfirmation('make_call', {'target': 'Mom'}), isTrue);
       expect(SafetyGuard.requiresConfirmation('buy_item', {'item': 'mic'}), isTrue);
       expect(SafetyGuard.requiresConfirmation('install_package', {'name': 'foo'}), isTrue);
       expect(SafetyGuard.requiresConfirmation('run_terminal_command', {'cmd': 'ls'}), isTrue);
@@ -511,6 +512,31 @@ void main() {
       final customCfg = defaultCfg.copyWith(assistantName: 'Jennifer');
       expect(customCfg.isWakeWordActive, isTrue);
       expect(customCfg.isNovaWakeModelActive, isFalse);
+
+      final workflowCfg = customCfg.copyWith(
+        assistantMode: 'agent',
+        ideBridgeUrl: 'http://192.168.1.25:8765',
+      );
+      final parsed = AppSettings.fromJsonString(workflowCfg.toJsonString());
+      expect(parsed.assistantMode, equals('agent'));
+      expect(parsed.ideBridgeUrl, equals('http://192.168.1.25:8765'));
+    });
+
+    test('parses live Antigravity workflow snapshots cleanly', () {
+      final snap = WorkflowSnapshot.fromMap({
+        'runId': 'wf_1',
+        'goal': 'Draft PDF & message',
+        'mode': 'agent',
+        'status': 'running',
+        'steps': [
+          {'title': 'Lookup contact', 'status': 'done', 'detail': 'Found Rahul'},
+          {'title': 'Create PDF', 'status': 'in_progress', 'detail': ''},
+        ],
+      });
+      expect(snap.hasSteps, isTrue);
+      expect(snap.steps.length, equals(2));
+      expect(snap.steps.first.status, equals('done'));
+      expect(snap.steps.last.title, equals('Create PDF'));
     });
   });
 }

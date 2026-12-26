@@ -46,6 +46,9 @@ class _HomeScreenState extends State<HomeScreen>
   bool _pickingAttachment = false;
   bool _overlayGranted = true;
   bool _micGranted = true;
+  WorkflowSnapshot _workflow = const WorkflowSnapshot();
+  bool _workflowExpanded = true;
+  Map<String, String>? _lastPdf;
   StreamSubscription<Map<String, dynamic>>? _audioSub;
   final TextEditingController _textController = TextEditingController();
   bool _sendingText = false;
@@ -66,6 +69,24 @@ class _HomeScreenState extends State<HomeScreen>
     )..repeat();
     _audioSub = widget.bridge.audioEvents.listen(_onNativeAudioEvent);
     _initAudioMode();
+    _loadInitialWorkflow();
+  }
+
+  Future<void> _loadInitialWorkflow() async {
+    final snap = await widget.bridge.getWorkflowSnapshot();
+    if (!mounted) return;
+    final wf = WorkflowSnapshot.fromMap(snap);
+    if (wf.hasSteps) {
+      setState(() => _workflow = wf);
+    }
+  }
+
+  Future<void> _switchMode(String nextMode) async {
+    if (_settings.assistantMode == nextMode) return;
+    final next = _settings.copyWith(assistantMode: nextMode);
+    setState(() => _settings = next);
+    await widget.bridge.saveSettingsJson(next.toJsonString());
+    widget.onSettingsChanged(next);
   }
 
   @override
@@ -160,6 +181,20 @@ class _HomeScreenState extends State<HomeScreen>
         if (txt != null && txt.isNotEmpty && mounted) {
           setState(() => _lastTranscript = txt);
         }
+      case 'workflow_update':
+        if (!mounted) return;
+        setState(() {
+          _workflow = WorkflowSnapshot.fromMap(event);
+        });
+      case 'pdf_created':
+        if (!mounted) return;
+        setState(() {
+          _lastPdf = {
+            'fileName': event['fileName']?.toString() ?? 'Document.pdf',
+            'localPath': event['localPath']?.toString() ?? '',
+            'downloadsPath': event['downloadsPath']?.toString() ?? '',
+          };
+        });
       case 'error':
         final msg = event['message'] as String?;
         if (msg != null && mounted) {
@@ -909,7 +944,166 @@ class _HomeScreenState extends State<HomeScreen>
                       ),
                     ),
                   ],
+                  const SizedBox(height: 10),
+                  // Quick Mode Switcher Pills (Agent Workflow / Fast Chat / Text & PDF)
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    alignment: WrapAlignment.center,
+                    children: [
+                      _ModePill(
+                        label: 'Agent Workflow',
+                        icon: Icons.account_tree_outlined,
+                        selected: _settings.assistantMode == 'agent',
+                        accent: accent,
+                        onTap: () => _switchMode('agent'),
+                      ),
+                      _ModePill(
+                        label: 'Fast Chat',
+                        icon: Icons.bolt_outlined,
+                        selected: _settings.assistantMode == 'fast',
+                        accent: accent,
+                        onTap: () => _switchMode('fast'),
+                      ),
+                      _ModePill(
+                        label: 'Text & PDF',
+                        icon: Icons.picture_as_pdf_outlined,
+                        selected: _settings.assistantMode == 'text',
+                        accent: accent,
+                        onTap: () => _switchMode('text'),
+                      ),
+                    ],
+                  ),
                   const Spacer(),
+                  if (_workflow.hasSteps)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: _GlassPanel(
+                        radius: 18,
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            GestureDetector(
+                              onTap: () => setState(() => _workflowExpanded = !_workflowExpanded),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    Icons.account_tree_rounded,
+                                    size: 16,
+                                    color: _workflow.status == 'completed'
+                                        ? const Color(0xFF83D9BA)
+                                        : (_workflow.status == 'attention'
+                                            ? const Color(0xFFEE8B94)
+                                            : const Color(0xFFE5B980)),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      _workflow.goal.isEmpty ? 'Workflow' : _workflow.goal,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w600,
+                                        fontSize: 13,
+                                        color: Color(0xFFF3F6FC),
+                                      ),
+                                    ),
+                                  ),
+                                  Icon(
+                                    _workflowExpanded ? Icons.expand_less : Icons.expand_more,
+                                    size: 18,
+                                    color: const Color(0xFF9AA4B5),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            if (_workflowExpanded) ...[
+                              const SizedBox(height: 6),
+                              for (final st in _workflow.steps.take(5))
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(vertical: 2),
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        st.status == 'done'
+                                            ? Icons.check_circle
+                                            : (st.status == 'in_progress'
+                                                ? Icons.timelapse_rounded
+                                                : (st.status == 'failed'
+                                                    ? Icons.error_outline
+                                                    : Icons.radio_button_unchecked)),
+                                        size: 13,
+                                        color: st.status == 'done'
+                                            ? const Color(0xFF83D9BA)
+                                            : (st.status == 'in_progress'
+                                                ? const Color(0xFFE5B980)
+                                                : (st.status == 'failed'
+                                                    ? const Color(0xFFEE8B94)
+                                                    : const Color(0xFF7D889B))),
+                                      ),
+                                      const SizedBox(width: 7),
+                                      Expanded(
+                                        child: Text(
+                                          st.detail.isNotEmpty ? '${st.title} — ${st.detail}' : st.title,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(fontSize: 12, color: Color(0xFFD0D8E6)),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                  if (_lastPdf != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: _GlassPanel(
+                        radius: 16,
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.picture_as_pdf_outlined, size: 18, color: Color(0xFFE5B980)),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    _lastPdf!['fileName'] ?? 'Document.pdf',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                                  ),
+                                  Text(
+                                    _lastPdf!['downloadsPath'] ?? '',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontSize: 11, color: Color(0xFF8C97AA)),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            TextButton(
+                              onPressed: () => widget.bridge.openPdf(_lastPdf!['localPath'] ?? ''),
+                              child: const Text('Open'),
+                            ),
+                            TextButton(
+                              onPressed: () => widget.bridge.sharePdf(_lastPdf!['localPath'] ?? ''),
+                              child: const Text('Share'),
+                            ),
+                            IconButton(
+                              icon: const Icon(Icons.close, size: 16),
+                              onPressed: () => setState(() => _lastPdf = null),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
                   if (_pendingConfirm != null)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 10),
@@ -957,11 +1151,37 @@ class _HomeScreenState extends State<HomeScreen>
                       child: _GlassPanel(
                         radius: 18,
                         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                        child: Text(
-                          _lastTranscript!,
-                          maxLines: 4,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 13.5, color: Color(0xFFE3E8F2)),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                _lastTranscript!,
+                                maxLines: 4,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 13.5, color: Color(0xFFE3E8F2)),
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: 'Save reply as PDF',
+                              icon: const Icon(Icons.picture_as_pdf_outlined, size: 18, color: Color(0xFFC2CBD9)),
+                              onPressed: () async {
+                                final pdfRes = await widget.bridge.createPdf(
+                                  'NOVA Summary',
+                                  _lastTranscript!,
+                                );
+                                if (!mounted) return;
+                                if (pdfRes['ok'] == true) {
+                                  setState(() {
+                                    _lastPdf = {
+                                      'fileName': pdfRes['fileName']?.toString() ?? 'NOVA_Summary.pdf',
+                                      'localPath': pdfRes['localPath']?.toString() ?? '',
+                                      'downloadsPath': pdfRes['downloadsPath']?.toString() ?? '',
+                                    };
+                                  });
+                                }
+                              },
+                            ),
+                          ],
                         ),
                       ),
                     ),
@@ -1263,6 +1483,55 @@ class _GlassWaveformStrip extends StatelessWidget {
             ),
           ),
       ],
+    );
+  }
+}
+
+class _ModePill extends StatelessWidget {
+  const _ModePill({
+    required this.label,
+    required this.icon,
+    required this.selected,
+    required this.accent,
+    required this.onTap,
+  });
+
+  final String label;
+  final IconData icon;
+  final bool selected;
+  final Color accent;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(999),
+          color: selected ? accent.withValues(alpha: 0.18) : Colors.white.withValues(alpha: 0.045),
+          border: Border.all(
+            color: selected ? accent.withValues(alpha: 0.48) : Colors.white.withValues(alpha: 0.12),
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 13.5, color: selected ? const Color(0xFFF3F6FC) : const Color(0xFF9AA4B5)),
+            const SizedBox(width: 5),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                color: selected ? const Color(0xFFF3F6FC) : const Color(0xFF9AA4B5),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

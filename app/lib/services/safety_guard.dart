@@ -14,6 +14,8 @@ class SafetyGuard {
     'send',
     'email',
     'message',
+    'call',
+    'dial',
     'post',
     'buy',
     'purchase',

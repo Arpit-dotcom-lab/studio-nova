@@ -22,13 +22,13 @@
 - **Interrupt Anytime:** Just start speaking over NOVA (or tap the glass lens while it speaks) to stop it mid-sentence.
 - **Mute / Sleep:** Tap **Mute** to pause the microphone completely, or **Sleep** to return to offline wake-word listening.
 
-## 3. Safe Phone Actions & Seamless App Switching
-Ask NOVA to:
-- *Open or switch apps back-to-back* ("Open WhatsApp", then "Open Instagram", then "Open Snapchat") — enable **Seamless App Switching (Display Over Apps)** in Settings so Android lets NOVA launch every app smoothly even from background listening.
-- *Open a website* ("Open blackmagicdesign.com")
-- *Take a note* ("Create a note called Grocery List...")
-- *Search local files & notes* ("Find files matching receipt")
-- *Control speaker volume* ("Turn volume down" / "Set volume to 50 percent")
+## 3. Advanced Antigravity Workflows & System Control
+Ask NOVA to chain actions or run hands-free tasks:
+- **Multi-step workflows:** *"Find Rahul's number and draft a WhatsApp message"* or *"Write a summary of today's notes and save it as a PDF"*.
+- **Calls & Messages (Confirmed):** *"Call Mom"* or *"Send a WhatsApp message to Rahul saying I'll be there in 10 minutes"* (always confirms with you first).
+- **Hardware & System:** *"Turn flashlight on"*, *"Turn flashlight off"*, *"What's my battery and storage?"*, *"Open Wi-Fi panel"*, *"Set a 5 minute timer"*.
+- **Instant PDFs:** Creates formatted A4 PDFs directly in `Downloads/NOVA/` with 1-tap Open & Share.
+- **View Live in Antigravity IDE:** Open this workspace in Antigravity, run `python3 ide-bridge/nova_ide_bridge.py`, and link it in Settings.
 
 NOVA will **always ask for your confirmation** before deleting, sending, buying, installing, or running risky commands.
 

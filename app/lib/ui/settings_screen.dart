@@ -30,10 +30,14 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   late TextEditingController _nameController;
   final _newKeyController = TextEditingController();
+  late TextEditingController _ideUrlController;
   late AppSettings _current;
   bool _overlayAllowed = false;
-  String _appVersion = '1.0.8';
+  Map<String, bool> _optionalPerms = const {};
+  String _appVersion = '1.2.0';
   bool _checkingUpdate = false;
+  bool _testingBridge = false;
+  String? _bridgeStatus;
   UpdateCheckResult? _updateResult;
 
   @override
@@ -41,16 +45,38 @@ class _SettingsScreenState extends State<SettingsScreen> {
     super.initState();
     _current = widget.settings;
     _nameController = TextEditingController(text: _current.assistantName);
+    _ideUrlController = TextEditingController(text: _current.ideBridgeUrl);
     _refreshSystemStatus();
   }
 
   Future<void> _refreshSystemStatus() async {
     final overlay = await widget.bridge.canDrawOverlays();
     final version = await widget.bridge.getAppVersion();
+    final opt = await widget.bridge.hasOptionalPermissions();
     if (!mounted) return;
     setState(() {
       _overlayAllowed = overlay;
       _appVersion = version;
+      _optionalPerms = opt;
+    });
+  }
+
+  Future<void> _testAndSaveIdeBridge() async {
+    final url = _ideUrlController.text.trim();
+    await _save(_current.copyWith(ideBridgeUrl: url));
+    if (url.isEmpty) {
+      if (mounted) setState(() => _bridgeStatus = 'Cleared IDE Bridge URL.');
+      return;
+    }
+    setState(() {
+      _testingBridge = true;
+      _bridgeStatus = 'Testing local Wi-Fi connection...';
+    });
+    final res = await widget.bridge.testIdeBridge(url);
+    if (!mounted) return;
+    setState(() {
+      _testingBridge = false;
+      _bridgeStatus = (res['message'] as String?) ?? 'Connection checked.';
     });
   }
 
@@ -72,6 +98,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   void dispose() {
     _nameController.dispose();
     _newKeyController.dispose();
+    _ideUrlController.dispose();
     super.dispose();
   }
 
@@ -281,6 +308,102 @@ Studio Nova Diagnostic Report
               child: const Text('Allow'),
             ),
           ),
+          const Divider(height: 32),
+          Text('Antigravity Workflows & System Tools', style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 8),
+          SegmentedButton<String>(
+            segments: const [
+              ButtonSegment(value: 'agent', label: Text('Agent'), icon: Icon(Icons.account_tree_outlined, size: 16)),
+              ButtonSegment(value: 'fast', label: Text('Fast Chat'), icon: Icon(Icons.bolt_outlined, size: 16)),
+              ButtonSegment(value: 'text', label: Text('Text & PDF'), icon: Icon(Icons.picture_as_pdf_outlined, size: 16)),
+            ],
+            selected: {_current.assistantMode},
+            onSelectionChanged: (s) => _save(_current.copyWith(assistantMode: s.first)),
+          ),
+          const SizedBox(height: 10),
+          ListTile(
+            leading: Icon(
+              (_optionalPerms['contacts'] == true && _optionalPerms['callPhone'] == true)
+                  ? Icons.contacts_outlined
+                  : Icons.perm_phone_msg_outlined,
+              color: (_optionalPerms['contacts'] == true) ? const Color(0xFF9CD4B8) : null,
+            ),
+            title: const Text('Contacts, Voice Calls & SMS Drafting'),
+            subtitle: const Text(
+              'Optional: lets NOVA find people by name, place confirmed calls, and prepare WhatsApp/SMS messages.',
+            ),
+            trailing: OutlinedButton(
+              onPressed: () async {
+                await widget.bridge.requestOptionalPermissions();
+                await Future<void>.delayed(const Duration(milliseconds: 600));
+                await _refreshSystemStatus();
+              },
+              child: Text((_optionalPerms['contacts'] == true && _optionalPerms['callPhone'] == true) ? 'Ready' : 'Enable'),
+            ),
+          ),
+          ListTile(
+            leading: Icon(
+              (_optionalPerms['accessibility'] == true)
+                  ? Icons.touch_app_outlined
+                  : Icons.accessibility_new_outlined,
+              color: (_optionalPerms['accessibility'] == true) ? const Color(0xFF9CD4B8) : const Color(0xFFE5B980),
+            ),
+            title: const Text('Screen-Action Automation (Optional Mode 6B)'),
+            subtitle: const Text(
+              'Lets NOVA read buttons on screen and tap Send/Next hands-free. If greyed out on Android 13+, tap App Info → ⋮ → Allow restricted settings.',
+            ),
+            trailing: OutlinedButton(
+              onPressed: () async {
+                await widget.bridge.openAccessibilitySettings();
+                await Future<void>.delayed(const Duration(milliseconds: 600));
+                await _refreshSystemStatus();
+              },
+              child: Text((_optionalPerms['accessibility'] == true) ? 'On' : 'Open'),
+            ),
+          ),
+          const Divider(height: 32),
+          Text('Antigravity IDE Live Bridge', style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 6),
+          const Text(
+            'Run "python3 ide-bridge/nova_ide_bridge.py" in your Mac Antigravity workspace, then enter its Wi-Fi URL below to mirror workflows live.',
+            style: TextStyle(fontSize: 12.5, color: Color(0xFF94A3B8)),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _ideUrlController,
+            keyboardType: TextInputType.url,
+            decoration: const InputDecoration(
+              labelText: 'Mac IDE Bridge URL (e.g. http://192.168.1.5:8765)',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              FilledButton.tonal(
+                onPressed: _testingBridge ? null : _testAndSaveIdeBridge,
+                child: Text(_testingBridge ? 'Testing...' : 'Save & Test IDE Link'),
+              ),
+              OutlinedButton.icon(
+                onPressed: () async {
+                  final messenger = ScaffoldMessenger.of(context);
+                  final md = await widget.bridge.exportWorkflowMarkdown();
+                  await Clipboard.setData(ClipboardData(text: md));
+                  messenger.showSnackBar(
+                    const SnackBar(content: Text('Workflow trace copied as Markdown for Antigravity IDE.')),
+                  );
+                },
+                icon: const Icon(Icons.copy_all_outlined, size: 17),
+                label: const Text('Copy Workflow Trace'),
+              ),
+            ],
+          ),
+          if (_bridgeStatus != null) ...[
+            const SizedBox(height: 6),
+            Text(_bridgeStatus!, style: const TextStyle(fontSize: 12.5, color: Color(0xFF96C7F8))),
+          ],
           const Divider(height: 32),
           Text('Updates & Version', style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 8),

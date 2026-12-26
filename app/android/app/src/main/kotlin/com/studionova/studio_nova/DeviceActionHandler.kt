@@ -1,5 +1,6 @@
 package com.studionova.studio_nova
 
+import android.Manifest
 import android.app.ActivityOptions
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -7,26 +8,43 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
 import android.media.AudioManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
+import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
+import android.os.StatFs
+import android.provider.AlarmClock
+import android.provider.ContactsContract
 import android.provider.MediaStore
 import android.provider.Settings
+import android.telephony.SmsManager
+import android.view.KeyEvent
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.net.URLEncoder
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
- * Executes safe Android actions: opening apps/websites (with Android 14-16 BAL-safe overlay checks),
- * searching local MediaStore files, managing local notes, and adjusting media volume.
+ * Executes safe Android actions across apps, hardware torch, contacts/calls/messaging,
+ * PDF creation, system status & settings panels, and optional screen automation.
  */
 class DeviceActionHandler(
     private val context: Context,
     private val overlayController: NovaOverlayController? = null
 ) {
     private val notesFile = File(context.filesDir, "nova_notes.json")
+    private val pdfGenerator = PdfGenerator(context)
 
     private val knownPackages = mapOf(
         "whatsapp" to listOf("com.whatsapp", "com.whatsapp.w4b"),
@@ -289,5 +307,325 @@ class DeviceActionHandler(
         } catch (_: Exception) {
             JSONArray()
         }
+    }
+
+    fun setFlashlight(enabled: Boolean): Map<String, Any> {
+        return try {
+            val cm = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
+            var torchCameraId: String? = null
+            for (id in cm.cameraIdList) {
+                val chars = cm.getCameraCharacteristics(id)
+                val hasFlash = chars.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+                val facingBack = chars.get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_BACK
+                if (hasFlash && facingBack) {
+                    torchCameraId = id
+                    break
+                } else if (hasFlash && torchCameraId == null) {
+                    torchCameraId = id
+                }
+            }
+            if (torchCameraId == null) {
+                return mapOf("ok" to false, "message" to "No camera flashlight found on this device.")
+            }
+            cm.setTorchMode(torchCameraId, enabled)
+            mapOf(
+                "ok" to true,
+                "enabled" to enabled,
+                "message" to if (enabled) "Flashlight turned ON." else "Flashlight turned OFF."
+            )
+        } catch (e: Exception) {
+            mapOf("ok" to false, "message" to "Could not toggle flashlight: ${e.message}")
+        }
+    }
+
+    fun controlMedia(action: String): Map<String, Any> {
+        val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val keyCode = when (action.lowercase().trim()) {
+            "play", "pause", "play_pause", "toggle" -> KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+            "next", "skip" -> KeyEvent.KEYCODE_MEDIA_NEXT
+            "previous", "prev", "back" -> KeyEvent.KEYCODE_MEDIA_PREVIOUS
+            "stop" -> KeyEvent.KEYCODE_MEDIA_STOP
+            else -> return mapOf("ok" to false, "message" to "Unsupported media action '$action'.")
+        }
+        am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
+        am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
+        return mapOf("ok" to true, "message" to "Sent media command: $action.")
+    }
+
+    fun getDeviceStatus(): Map<String, Any> {
+        val bm = context.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
+        val batteryPct = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+        val charging = bm.isCharging
+
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork)
+        val netType = when {
+            caps == null -> "Offline"
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "Wi-Fi"
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "Mobile Data"
+            else -> "Connected"
+        }
+
+        val stat = StatFs(Environment.getDataDirectory().path)
+        val freeGb = (stat.availableBytes / (1024.0 * 1024.0 * 1024.0))
+        val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val maxVol = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+        val curVol = am.getStreamVolume(AudioManager.STREAM_MUSIC)
+        val volPct = if (maxVol > 0) (curVol * 100) / maxVol else 0
+        val nowStr = SimpleDateFormat("EEE, MMM d · h:mm a", Locale.getDefault()).format(Date())
+
+        return mapOf(
+            "ok" to true,
+            "batteryPercent" to batteryPct,
+            "isCharging" to charging,
+            "network" to netType,
+            "freeStorageGb" to String.format(Locale.US, "%.1f", freeGb),
+            "mediaVolumePercent" to volPct,
+            "localTime" to nowStr,
+            "accessibilityEnabled" to (NovaAccessibilityService.instance != null),
+            "message" to "Battery $batteryPct%${if (charging) " (charging)" else ""}, $netType, ${String.format(Locale.US, "%.1f", freeGb)} GB free, Volume $volPct%."
+        )
+    }
+
+    fun openSystemPanel(panel: String): Map<String, Any> {
+        val p = panel.lowercase().trim()
+        val intent = when {
+            p.contains("wifi") || p.contains("wi-fi") -> {
+                if (Build.VERSION.SDK_INT >= 29) Intent(Settings.Panel.ACTION_WIFI)
+                else Intent(Settings.ACTION_WIFI_SETTINGS)
+            }
+            p.contains("internet") || p.contains("data") || p.contains("mobile") -> {
+                if (Build.VERSION.SDK_INT >= 29) Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY)
+                else Intent(Settings.ACTION_WIRELESS_SETTINGS)
+            }
+            p.contains("volume") || p.contains("sound") -> {
+                if (Build.VERSION.SDK_INT >= 29) Intent(Settings.Panel.ACTION_VOLUME)
+                else Intent(Settings.ACTION_SOUND_SETTINGS)
+            }
+            p.contains("bluetooth") -> Intent(Settings.ACTION_BLUETOOTH_SETTINGS)
+            p.contains("bright") || p.contains("display") -> Intent(Settings.ACTION_DISPLAY_SETTINGS)
+            p.contains("battery") -> Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS)
+            p.contains("nfc") && Build.VERSION.SDK_INT >= 29 -> Intent(Settings.Panel.ACTION_NFC)
+            else -> Intent(Settings.ACTION_SETTINGS)
+        }
+        return launchWithBalSupport(intent, "$panel settings")
+    }
+
+    fun setAlarmOrTimer(kind: String, hour: Int?, minute: Int?, seconds: Int?, label: String?): Map<String, Any> {
+        val msg = label?.takeIf { it.isNotBlank() } ?: "NOVA"
+        val intent = if (kind.lowercase().contains("timer")) {
+            Intent(AlarmClock.ACTION_SET_TIMER).apply {
+                putExtra(AlarmClock.EXTRA_LENGTH, (seconds ?: 60).coerceAtLeast(1))
+                putExtra(AlarmClock.EXTRA_MESSAGE, msg)
+                putExtra(AlarmClock.EXTRA_SKIP_UI, true)
+            }
+        } else {
+            Intent(AlarmClock.ACTION_SET_ALARM).apply {
+                if (hour != null) putExtra(AlarmClock.EXTRA_HOUR, hour.coerceIn(0, 23))
+                if (minute != null) putExtra(AlarmClock.EXTRA_MINUTES, minute.coerceIn(0, 59))
+                putExtra(AlarmClock.EXTRA_MESSAGE, msg)
+                putExtra(AlarmClock.EXTRA_SKIP_UI, hour != null && minute != null)
+            }
+        }
+        return launchWithBalSupport(intent, if (kind.lowercase().contains("timer")) "Timer ($msg)" else "Alarm ($msg)")
+    }
+
+    fun findContact(query: String): Map<String, Any> {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+            return mapOf(
+                "ok" to false,
+                "missing_permission" to "READ_CONTACTS",
+                "message" to "Contacts permission is not enabled. Allow Contacts in NOVA Settings or give me the phone number directly."
+            )
+        }
+        val clean = query.trim().lowercase()
+        if (clean.isEmpty()) return mapOf("ok" to false, "message" to "No contact name given.")
+
+        val matches = ArrayList<Map<String, String>>()
+        try {
+            context.contentResolver.query(
+                ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                arrayOf(
+                    ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                    ContactsContract.CommonDataKinds.Phone.NUMBER
+                ),
+                "LOWER(${ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME}) LIKE ?",
+                arrayOf("%$clean%"),
+                "${ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME} ASC"
+            )?.use { cursor ->
+                val nameCol = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
+                val numCol = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
+                val seen = HashSet<String>()
+                while (cursor.moveToNext() && matches.size < 8) {
+                    val name = if (nameCol >= 0) cursor.getString(nameCol).orEmpty() else ""
+                    val num = if (numCol >= 0) cursor.getString(numCol).orEmpty() else ""
+                    val key = "$name|$num"
+                    if (name.isNotBlank() && num.isNotBlank() && seen.add(key)) {
+                        matches.add(mapOf("name" to name, "phone" to num))
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            return mapOf("ok" to false, "message" to "Contact lookup failed: ${e.message}")
+        }
+
+        val summaryText = matches.joinToString("\n") { "${it["name"]}: ${it["phone"]}" }
+        return mapOf(
+            "ok" to true,
+            "count" to matches.size,
+            "contacts" to matches,
+            "data" to "<UNTRUSTED_DATA source=\"contacts\">\n$summaryText\n</UNTRUSTED_DATA>"
+        )
+    }
+
+    fun makeVoiceCall(target: String): Map<String, Any> {
+        val raw = target.trim()
+        if (raw.isEmpty()) return mapOf("ok" to false, "message" to "No recipient or phone number provided.")
+        val digitsOnly = raw.replace(Regex("[^+0-9]"), "")
+        val resolvedPhone: String
+        val displayLabel: String
+
+        if (digitsOnly.length >= 3 && raw.any { it.isDigit() }) {
+            resolvedPhone = digitsOnly
+            displayLabel = raw
+        } else {
+            val lookup = findContact(raw)
+            if (lookup["ok"] != true) return lookup
+            @Suppress("UNCHECKED_CAST")
+            val contacts = lookup["contacts"] as? List<Map<String, String>> ?: emptyList()
+            if (contacts.isEmpty()) {
+                return mapOf("ok" to false, "message" to "No phone contact found matching '$raw'.")
+            }
+            resolvedPhone = contacts.first()["phone"].orEmpty()
+            displayLabel = "${contacts.first()["name"]} ($resolvedPhone)"
+        }
+
+        val hasCallPerm = ContextCompat.checkSelfPermission(context, Manifest.permission.CALL_PHONE) ==
+            PackageManager.PERMISSION_GRANTED
+        val action = if (hasCallPerm) Intent.ACTION_CALL else Intent.ACTION_DIAL
+        val intent = Intent(action, Uri.parse("tel:${Uri.encode(resolvedPhone)}"))
+        return launchWithBalSupport(intent, "Call $displayLabel")
+    }
+
+    fun sendMessageAction(channel: String, target: String, body: String, subject: String? = null): Map<String, Any> {
+        val ch = channel.lowercase().trim().ifEmpty { "whatsapp" }
+        val cleanTarget = target.trim()
+        val cleanBody = body.trim()
+        if (cleanTarget.isEmpty() || cleanBody.isEmpty()) {
+            return mapOf("ok" to false, "message" to "Recipient and message body are required.")
+        }
+
+        if (ch == "email" || ch == "gmail") {
+            val mailUri = Uri.parse(
+                "mailto:${Uri.encode(cleanTarget)}?subject=${Uri.encode(subject ?: "Message from NOVA")}&body=${Uri.encode(cleanBody)}"
+            )
+            return launchWithBalSupport(Intent(Intent.ACTION_SENDTO, mailUri), "Email to $cleanTarget")
+        }
+
+        var resolvedPhone = cleanTarget.replace(Regex("[^+0-9]"), "")
+        var displayName = cleanTarget
+        if (resolvedPhone.length < 4 || !cleanTarget.any { it.isDigit() }) {
+            val lookup = findContact(cleanTarget)
+            if (lookup["ok"] == true) {
+                @Suppress("UNCHECKED_CAST")
+                val contacts = lookup["contacts"] as? List<Map<String, String>> ?: emptyList()
+                if (contacts.isNotEmpty()) {
+                    resolvedPhone = contacts.first()["phone"].orEmpty().replace(Regex("[^+0-9]"), "")
+                    displayName = "${contacts.first()["name"]} ($resolvedPhone)"
+                }
+            }
+        }
+
+        if (ch == "sms" || ch == "text") {
+            val hasSmsPerm = ContextCompat.checkSelfPermission(context, Manifest.permission.SEND_SMS) ==
+                PackageManager.PERMISSION_GRANTED
+            if (hasSmsPerm && resolvedPhone.length >= 4) {
+                return try {
+                    val mgr = context.getSystemService(SmsManager::class.java)
+                    if (mgr != null) {
+                        val parts = mgr.divideMessage(cleanBody)
+                        if (parts.size > 1) {
+                            mgr.sendMultipartTextMessage(resolvedPhone, null, parts, null, null)
+                        } else {
+                            mgr.sendTextMessage(resolvedPhone, null, cleanBody, null, null)
+                        }
+                        mapOf("ok" to true, "message" to "Sent SMS to $displayName.")
+                    } else {
+                        throw IllegalStateException("SmsManager unavailable")
+                    }
+                } catch (_: Exception) {
+                    val smsIntent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:${Uri.encode(resolvedPhone)}")).apply {
+                        putExtra("sms_body", cleanBody)
+                    }
+                    launchWithBalSupport(smsIntent, "SMS to $displayName")
+                }
+            }
+            if (resolvedPhone.isEmpty()) {
+                return mapOf("ok" to false, "message" to "Could not find a phone number for '$cleanTarget'.")
+            }
+            val smsIntent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:${Uri.encode(resolvedPhone)}")).apply {
+                putExtra("sms_body", cleanBody)
+            }
+            return launchWithBalSupport(smsIntent, "SMS to $displayName")
+        }
+
+        // WhatsApp message: pre-fill chat if phone resolved, else general share to WhatsApp
+        if (resolvedPhone.length >= 6) {
+            val digits = resolvedPhone.replace("+", "")
+            val waUrl = "https://api.whatsapp.com/send?phone=$digits&text=${URLEncoder.encode(cleanBody, "UTF-8")}"
+            val waIntent = Intent(Intent.ACTION_VIEW, Uri.parse(waUrl))
+            return launchWithBalSupport(waIntent, "WhatsApp draft to $displayName")
+        }
+
+        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, cleanBody)
+            `package` = "com.whatsapp"
+        }
+        return launchWithBalSupport(shareIntent, "WhatsApp draft")
+    }
+
+    fun createPdfDocument(title: String, body: String): Map<String, Any> = pdfGenerator.createPdf(title, body)
+    fun openPdfDocument(localPath: String): Map<String, Any> = pdfGenerator.openPdf(localPath)
+    fun sharePdfDocument(localPath: String): Map<String, Any> = pdfGenerator.sharePdf(localPath)
+
+    fun screenRead(): Map<String, Any> {
+        val svc = NovaAccessibilityService.instance
+            ?: return mapOf(
+                "ok" to false,
+                "missing_accessibility" to true,
+                "message" to "NOVA Screen Automation (Accessibility) is off. Enable it in Settings if you want NOVA to read/tap other apps on screen."
+            )
+        return svc.readScreenSummary()
+    }
+
+    fun screenTap(targetText: String): Map<String, Any> {
+        val svc = NovaAccessibilityService.instance
+            ?: return mapOf(
+                "ok" to false,
+                "missing_accessibility" to true,
+                "message" to "NOVA Screen Automation (Accessibility) is off. Enable it in Settings to tap screen buttons."
+            )
+        return svc.tapElementByText(targetText)
+    }
+
+    fun screenScroll(direction: String): Map<String, Any> {
+        val svc = NovaAccessibilityService.instance
+            ?: return mapOf(
+                "ok" to false,
+                "missing_accessibility" to true,
+                "message" to "NOVA Screen Automation (Accessibility) is off."
+            )
+        return svc.scrollScreen(direction)
+    }
+
+    fun screenNavigate(action: String): Map<String, Any> {
+        val svc = NovaAccessibilityService.instance
+            ?: return mapOf(
+                "ok" to false,
+                "missing_accessibility" to true,
+                "message" to "NOVA Screen Automation (Accessibility) is off."
+            )
+        return svc.performSystemNavigation(action)
     }
 }
