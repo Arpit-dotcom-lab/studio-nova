@@ -197,7 +197,7 @@ class NativeBridge {
 
   Future<String> getAppVersion() async {
     final res = await _channel.invokeMethod<Map>('getAppVersion');
-    return (res?['versionName'] as String?) ?? '1.2.0';
+    return (res?['versionName'] as String?) ?? '1.2.1';
   }
 
   Future<Map<String, dynamic>> createPdf(String title, String body) async {
@@ -242,10 +242,6 @@ class NativeBridge {
 
   Future<bool> requestOptionalPermissions() async {
     return (await _channel.invokeMethod<bool>('requestOptionalPermissions')) ?? false;
-  }
-
-  Future<bool> openAccessibilitySettings() async {
-    return (await _channel.invokeMethod<bool>('openAccessibilitySettings')) ?? false;
   }
 
   Future<void> startLiveSession({String? assistantName, String? preferredModel}) async {

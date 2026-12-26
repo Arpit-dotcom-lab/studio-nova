@@ -23,7 +23,6 @@ import android.provider.AlarmClock
 import android.provider.ContactsContract
 import android.provider.MediaStore
 import android.provider.Settings
-import android.telephony.SmsManager
 import android.view.KeyEvent
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
@@ -382,7 +381,6 @@ class DeviceActionHandler(
             "freeStorageGb" to String.format(Locale.US, "%.1f", freeGb),
             "mediaVolumePercent" to volPct,
             "localTime" to nowStr,
-            "accessibilityEnabled" to (NovaAccessibilityService.instance != null),
             "message" to "Battery $batteryPct%${if (charging) " (charging)" else ""}, $netType, ${String.format(Locale.US, "%.1f", freeGb)} GB free, Volume $volPct%."
         )
     }
@@ -537,36 +535,13 @@ class DeviceActionHandler(
         }
 
         if (ch == "sms" || ch == "text") {
-            val hasSmsPerm = ContextCompat.checkSelfPermission(context, Manifest.permission.SEND_SMS) ==
-                PackageManager.PERMISSION_GRANTED
-            if (hasSmsPerm && resolvedPhone.length >= 4) {
-                return try {
-                    val mgr = context.getSystemService(SmsManager::class.java)
-                    if (mgr != null) {
-                        val parts = mgr.divideMessage(cleanBody)
-                        if (parts.size > 1) {
-                            mgr.sendMultipartTextMessage(resolvedPhone, null, parts, null, null)
-                        } else {
-                            mgr.sendTextMessage(resolvedPhone, null, cleanBody, null, null)
-                        }
-                        mapOf("ok" to true, "message" to "Sent SMS to $displayName.")
-                    } else {
-                        throw IllegalStateException("SmsManager unavailable")
-                    }
-                } catch (_: Exception) {
-                    val smsIntent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:${Uri.encode(resolvedPhone)}")).apply {
-                        putExtra("sms_body", cleanBody)
-                    }
-                    launchWithBalSupport(smsIntent, "SMS to $displayName")
-                }
-            }
             if (resolvedPhone.isEmpty()) {
                 return mapOf("ok" to false, "message" to "Could not find a phone number for '$cleanTarget'.")
             }
             val smsIntent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:${Uri.encode(resolvedPhone)}")).apply {
                 putExtra("sms_body", cleanBody)
             }
-            return launchWithBalSupport(smsIntent, "SMS to $displayName")
+            return launchWithBalSupport(smsIntent, "SMS draft to $displayName")
         }
 
         // WhatsApp message: pre-fill chat if phone resolved, else general share to WhatsApp
@@ -588,44 +563,4 @@ class DeviceActionHandler(
     fun createPdfDocument(title: String, body: String): Map<String, Any> = pdfGenerator.createPdf(title, body)
     fun openPdfDocument(localPath: String): Map<String, Any> = pdfGenerator.openPdf(localPath)
     fun sharePdfDocument(localPath: String): Map<String, Any> = pdfGenerator.sharePdf(localPath)
-
-    fun screenRead(): Map<String, Any> {
-        val svc = NovaAccessibilityService.instance
-            ?: return mapOf(
-                "ok" to false,
-                "missing_accessibility" to true,
-                "message" to "NOVA Screen Automation (Accessibility) is off. Enable it in Settings if you want NOVA to read/tap other apps on screen."
-            )
-        return svc.readScreenSummary()
-    }
-
-    fun screenTap(targetText: String): Map<String, Any> {
-        val svc = NovaAccessibilityService.instance
-            ?: return mapOf(
-                "ok" to false,
-                "missing_accessibility" to true,
-                "message" to "NOVA Screen Automation (Accessibility) is off. Enable it in Settings to tap screen buttons."
-            )
-        return svc.tapElementByText(targetText)
-    }
-
-    fun screenScroll(direction: String): Map<String, Any> {
-        val svc = NovaAccessibilityService.instance
-            ?: return mapOf(
-                "ok" to false,
-                "missing_accessibility" to true,
-                "message" to "NOVA Screen Automation (Accessibility) is off."
-            )
-        return svc.scrollScreen(direction)
-    }
-
-    fun screenNavigate(action: String): Map<String, Any> {
-        val svc = NovaAccessibilityService.instance
-            ?: return mapOf(
-                "ok" to false,
-                "missing_accessibility" to true,
-                "message" to "NOVA Screen Automation (Accessibility) is off."
-            )
-        return svc.performSystemNavigation(action)
-    }
 }

@@ -354,13 +354,10 @@ class MainActivity : FlutterActivity() {
                 "hasOptionalPermissions" -> {
                     val contacts = ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
                     val callPhone = ContextCompat.checkSelfPermission(this, Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED
-                    val sendSms = ContextCompat.checkSelfPermission(this, Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED
                     result.success(
                         mapOf(
                             "contacts" to contacts,
                             "callPhone" to callPhone,
-                            "sendSms" to sendSms,
-                            "accessibility" to (NovaAccessibilityService.instance != null),
                             "overlay" to Settings.canDrawOverlays(this),
                             "mic" to hasRecordAudio()
                         )
@@ -374,22 +371,11 @@ class MainActivity : FlutterActivity() {
                     if (ContextCompat.checkSelfPermission(this, Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) {
                         perms.add(Manifest.permission.CALL_PHONE)
                     }
-                    if (ContextCompat.checkSelfPermission(this, Manifest.permission.SEND_SMS) != PackageManager.PERMISSION_GRANTED) {
-                        perms.add(Manifest.permission.SEND_SMS)
-                    }
                     if (perms.isEmpty()) {
                         result.success(true)
                     } else {
                         ActivityCompat.requestPermissions(this, perms.toTypedArray(), 9004)
                         result.success(true)
-                    }
-                }
-                "openAccessibilitySettings" -> {
-                    try {
-                        startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                        result.success(true)
-                    } catch (_: Exception) {
-                        result.success(false)
                     }
                 }
                 "pickAttachment" -> {

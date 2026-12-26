@@ -28,7 +28,6 @@ flowchart LR
 - **Hardware & Media:** `toggle_flashlight`, `control_volume`, `control_media`
 - **Documents & Notes:** `create_pdf` (saved in `Downloads/NOVA/`), `open_pdf`, `create_note`, `search_files`
 - **System & Apps:** `get_device_status`, `open_system_panel`, `set_alarm_or_timer`, `open_app`, `open_website`
-- **Optional Screen Automation (Mode 6B):** `screen_read`, `screen_tap`, `screen_scroll`, `screen_navigate`
 
 ## Connect Phone to Antigravity IDE (Live Viewing)
 1. Open `/Users/arpitkumar/.gemini/antigravity/scratch/nova` as your workspace in Antigravity IDE.

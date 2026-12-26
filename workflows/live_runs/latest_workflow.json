@@ -1,0 +1,18 @@
+{
+  "runId": "wf_ready",
+  "goal": "Antigravity IDE Bridge Ready",
+  "mode": "agent",
+  "status": "completed",
+  "steps": [
+    {
+      "title": "Start Mac IDE Bridge",
+      "status": "done",
+      "detail": "Listening on port 8765"
+    },
+    {
+      "title": "Link Phone in Settings",
+      "status": "done",
+      "detail": "Open NOVA Settings -> Antigravity IDE Live Bridge"
+    }
+  ]
+}

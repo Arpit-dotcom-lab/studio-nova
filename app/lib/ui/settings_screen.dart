@@ -34,7 +34,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   late AppSettings _current;
   bool _overlayAllowed = false;
   Map<String, bool> _optionalPerms = const {};
-  String _appVersion = '1.2.0';
+  String _appVersion = '1.2.1';
   bool _checkingUpdate = false;
   bool _testingBridge = false;
   String? _bridgeStatus;
@@ -328,9 +328,9 @@ Studio Nova Diagnostic Report
                   : Icons.perm_phone_msg_outlined,
               color: (_optionalPerms['contacts'] == true) ? const Color(0xFF9CD4B8) : null,
             ),
-            title: const Text('Contacts, Voice Calls & SMS Drafting'),
+            title: const Text('Contacts & Voice Calls'),
             subtitle: const Text(
-              'Optional: lets NOVA find people by name, place confirmed calls, and prepare WhatsApp/SMS messages.',
+              'Optional: lets NOVA find people by name, place confirmed voice calls, and open pre-filled WhatsApp or SMS messages.',
             ),
             trailing: OutlinedButton(
               onPressed: () async {
@@ -339,26 +339,6 @@ Studio Nova Diagnostic Report
                 await _refreshSystemStatus();
               },
               child: Text((_optionalPerms['contacts'] == true && _optionalPerms['callPhone'] == true) ? 'Ready' : 'Enable'),
-            ),
-          ),
-          ListTile(
-            leading: Icon(
-              (_optionalPerms['accessibility'] == true)
-                  ? Icons.touch_app_outlined
-                  : Icons.accessibility_new_outlined,
-              color: (_optionalPerms['accessibility'] == true) ? const Color(0xFF9CD4B8) : const Color(0xFFE5B980),
-            ),
-            title: const Text('Screen-Action Automation (Optional Mode 6B)'),
-            subtitle: const Text(
-              'Lets NOVA read buttons on screen and tap Send/Next hands-free. If greyed out on Android 13+, tap App Info → ⋮ → Allow restricted settings.',
-            ),
-            trailing: OutlinedButton(
-              onPressed: () async {
-                await widget.bridge.openAccessibilitySettings();
-                await Future<void>.delayed(const Duration(milliseconds: 600));
-                await _refreshSystemStatus();
-              },
-              child: Text((_optionalPerms['accessibility'] == true) ? 'On' : 'Open'),
             ),
           ),
           const Divider(height: 32),
